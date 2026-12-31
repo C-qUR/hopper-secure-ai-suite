@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use or adapt this architecture or invariant, please cite it using this metadata."
+title: "Hopper Secure AI Suite: The C-qUR Principle and Blood Membrane Architecture"
+authors:
+  - alias: "C-qUR"
+    name: "C-qUR"
+version: "2.0.0"
+date-released: "2026-12-31"
+license: "MIT"
+repository-code: "https://github.com/C-qUR/hopper-secure-ai-suite"
+keywords:
+  - "C-qUR Principle"
+  - "Blood Membrane Architecture"
+  - "Model Context Protocol"
+  - "Reference Monitor"
+  - "Capability Security"
