@@ -185,6 +185,10 @@ class PipelineProxyHandler(BaseHTTPRequestHandler):
             spec = self.headers.get("X-Root-Spec", DEFAULT_SPEC)
             filtered, hdrs = filter_request(data, root_spec=spec)
             filtered["stream"] = False
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError, AttributeError) as exc:
+            record_verdict("blocked_hop0", "BLOCKED_HOP0", self.path, f"Malformed payload: {exc}")
+            self.send_json(400, json.dumps({"error": f"Malformed JSON payload: {exc}", "blocked_at_hop_0": True}).encode("utf-8"))
+            return
         except (BoundaryLeakError, AnchorDriftError) as exc:
             record_verdict("blocked_hop0", "BLOCKED_HOP0", self.path, str(exc))
             self.send_json(400, json.dumps({"error": str(exc), "blocked_at_hop_0": True}).encode("utf-8"))

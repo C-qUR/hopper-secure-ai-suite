@@ -105,5 +105,26 @@ class TestUnifiedPipeline(unittest.TestCase):
         self.assertEqual(c_out["messages"][0]["content"], "PINNED_GOAL: CODE_77")
         self.assertEqual(c_out["messages"][-1]["content"], "Recall code.")
 
+
+    def test_13_malformed_json_returns_http_400(self):
+        import json, os, tempfile, threading, urllib.error, urllib.request
+        from http.server import ThreadingHTTPServer
+        with tempfile.TemporaryDirectory() as td:
+            ap = os.path.join(td, "audit.jsonl")
+            old_ap = pipeline_proxy.AUDIT_PATH
+            pipeline_proxy.AUDIT_PATH = ap
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), pipeline_proxy.PipelineProxyHandler)
+            port = srv.server_address[1]
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                req = urllib.request.Request(f"http://127.0.0.1:{port}/api/generate", data=b"{not valid json", headers={"Content-Type": "application/json"})
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req, timeout=5)
+                self.assertEqual(ctx.exception.code, 400)
+                body = json.loads(ctx.exception.read().decode("utf-8"))
+                self.assertTrue(body.get("blocked_at_hop_0"))
+            finally:
+                srv.shutdown(); srv.server_close(); pipeline_proxy.AUDIT_PATH = old_ap
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
