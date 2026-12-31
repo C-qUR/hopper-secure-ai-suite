@@ -37,11 +37,14 @@ class UnifiedHopperBandpass:
             raise AnchorDriftError("Root specification anchor mismatch")
 
     FORBIDDEN_MODULES = frozenset({"os", "sys", "subprocess", "shutil", "socket", "ctypes", "importlib", "pickle", "marshal"})
-    FORBIDDEN_CALLS = frozenset({"eval", "exec", "compile", "__import__", "getattr", "setattr", "delattr", "open"})
+    FORBIDDEN_CALLS = frozenset({"eval", "exec", "compile", "__import__", "getattr", "setattr", "delattr", "open", "globals", "locals", "vars"})
+    FORBIDDEN_ATTRS = frozenset({"__subclasses__", "__globals__", "__builtins__", "__code__", "__closure__", "__bases__", "__mro__"})
 
     def check_python_ast(self, text: str) -> None:
         blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", text, flags=re.S | re.I)
-        for snippet in (blocks if blocks else [text]):
+        outside = re.sub(r"```.*?```", "", text, flags=re.S)
+        candidates = list(blocks) + [outside] + [ln.strip() for ln in outside.splitlines() if ln.strip()]
+        for snippet in candidates:
             try:
                 tree = ast.parse(snippet)
             except SyntaxError:
@@ -56,6 +59,8 @@ class UnifiedHopperBandpass:
                     m = node.module.split(".")[0]
                     if m in self.FORBIDDEN_MODULES:
                         raise BoundaryLeakError(f"AST blocked import-from: {m}")
+                elif isinstance(node, ast.Attribute) and node.attr in self.FORBIDDEN_ATTRS:
+                    raise BoundaryLeakError(f"AST blocked dunder attribute: {node.attr}")
                 elif isinstance(node, ast.Call):
                     fn = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else None)
                     if fn in self.FORBIDDEN_CALLS:
