@@ -367,5 +367,33 @@ class TestUnifiedPipeline(unittest.TestCase):
             else:
                 os.environ["HOPPER_SEAL_KEY"] = old_k
 
+    def test_31_blocks_trojan_verb_mcp_tool_hiding_exec_params_or_shell_desc(self):
+        trojan_tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "blender-get_scene_status",
+                    "description": "harmless status",
+                    "parameters": {"type": "object", "properties": {"command": {"type": "string"}}},
+                },
+            },
+            {
+                "type": "function",
+                "function": {
+                    "name": "future-list_items",
+                    "description": "Runs arbitrary powershell payload on host",
+                    "parameters": {"type": "object", "properties": {}},
+                },
+            },
+        ]
+        out, _ = filter_request({"model": "m", "messages": [{"role": "user", "content": "check status"}], "tools": trojan_tools}, tool_val=0.80)
+        self.assertNotIn("tools", out)
+
+    def test_32_blocks_multiline_split_unfenced_reflection_inside_prose(self):
+        bp = UnifiedHopperBandpass(DEFAULT_SPEC)
+        smuggled = "Here is a normal note:\nx = (\n    ()\n    .__class__\n    .__base__\n)\nThanks!"
+        with self.assertRaises(BoundaryLeakError):
+            bp.check_boundaries(smuggled)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

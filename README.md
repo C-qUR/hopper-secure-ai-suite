@@ -9,7 +9,7 @@ Standard MCP integrations attach tool servers with flat ambient authority -- dum
 
 ---
 
-## 1. Six-Element Security & Concurrency Proofs (`30/30` CI-Verified Unit Tests)
+## 1. Six-Element Security & Concurrency Proofs (`32/32` CI-Verified Unit Tests)
 
 | Medium | Harness | Verified Telemetry | Guarantee |
 | :--- | :--- | :--- | :--- |

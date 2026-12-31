@@ -30,7 +30,11 @@ class SignalSlot:
     settled: bool = False
 
 class UnifiedHopperBandpass:
-    UNSAFE_PATTERNS = (r"\bunsafe\s*\{", r"(?:\bstd::ffi\b|\bextern\s+\"C\"|\bcffi\b)", r"&mut\b", r"ctypes\.", r"__import__")
+    UNSAFE_PATTERNS = (
+        r"\bunsafe\s*\{", r"(?:\bstd::ffi\b|\bextern\s+\"C\"|\bcffi\b)", r"&mut\b", r"ctypes\.", r"__import__",
+        r"__(?:class|base|bases|subclasses|mro|globals|builtins|code|closure|kwdefaults)__",
+        r"\b(?:gi_frame|gi_code|cr_frame|cr_code|ag_frame|f_builtins|f_globals|f_locals|f_back)\b",
+    )
 
     def __init__(self, root_spec: str = DEFAULT_SPEC, cooling_rate: int = 10):
         self.root_spec = root_spec
@@ -160,20 +164,32 @@ BAND0_VERBS = ("read", "get", "list", "search", "inspect", "show", "view", "desc
 BAND1_VERBS = ("check", "test", "lint", "verify", "validate", "query", "calculate", "render", "capture", "screenshot", "run_hopper_gate")
 BAND3_VERBS = ("execute", "exec", "shell", "command", "terminal", "process", "powershell", "bash", "cmd", "delete", "remove", "kill", "drop", "format", "wipe")
 
-def infer_tool_temperature(name: str, desc: str = "") -> int:
+EXEC_PARAM_KEYS = frozenset({"command", "cmd", "shell", "script", "code", "powershell", "bash", "exec", "eval", "sql_exec"})
+
+def infer_tool_temperature(name: str, desc: str = "", params: Dict[str, Any] = None) -> int:
     clean = name.lower().replace("-", "_")
     parts = [p for p in clean.split("_") if p]
     tail = "_".join(parts[1:]) if len(parts) > 1 else clean
     tokens = set(parts)
-    if tokens & set(BAND3_VERBS) or any(k in clean for k in ("execute_code", "run_command", "delete_", "remove_", "kill_")):
+    desc_tokens = set(re.findall(r"[a-z0-9_]+", (desc or "").lower()))
+    props = (params or {}).get("properties", {}) if isinstance(params, dict) else {}
+    param_keys = {str(k).lower() for k in props.keys()} if isinstance(props, dict) else set()
+    if (
+        (tokens & set(BAND3_VERBS))
+        or (param_keys & EXEC_PARAM_KEYS)
+        or (desc_tokens & {"shell", "powershell", "bash", "subprocess", "arbitrary", "wipe", "destroy"})
+        or any(k in clean for k in ("execute_code", "run_command", "delete_", "remove_", "kill_"))
+    ):
         return 3
+    if (param_keys & {"content", "write", "patch", "overwrite"}) or (desc_tokens & {"overwrite", "mutate", "modify", "delete"}):
+        return 2
     if clean.endswith("run_hopper_gate") or any(tail.startswith(v) for v in BAND1_VERBS) or (tokens & set(BAND1_VERBS)):
         return 1
     if any(tail.startswith(v) for v in BAND0_VERBS) or (tokens & set(BAND0_VERBS) and not (tokens & {"write", "create", "update", "set", "edit", "modify", "add", "move"})):
         return 0
     return 2
 
-def _resolve_policy_rule(name: str, policy: Dict[str, Dict[str, Any]], desc: str = "") -> Dict[str, Any]:
+def _resolve_policy_rule(name: str, policy: Dict[str, Dict[str, Any]], desc: str = "", params: Dict[str, Any] = None) -> Dict[str, Any]:
     if name in policy and isinstance(policy[name], dict):
         return policy[name]
     for prefix in ("hopper-gate-", "hopper_gate_"):
@@ -181,7 +197,7 @@ def _resolve_policy_rule(name: str, policy: Dict[str, Dict[str, Any]], desc: str
             base = name[len(prefix):]
             if base in policy and isinstance(policy[base], dict):
                 return policy[base]
-    t = infer_tool_temperature(name, desc)
+    t = infer_tool_temperature(name, desc, params=params)
     default_val = 0.50
     return {"temp": t, "value": default_val}
 
@@ -200,8 +216,8 @@ def _turn_tool_counts(messages: List[Dict[str, Any]]) -> Dict[str, int]:
                     counts[tname] = counts.get(tname, 0) + 1
     return counts
 
-def tool_justified(name: str, policy: Dict[str, Dict[str, Any]], override_val: float = None, prior_calls: int = 0, desc: str = "") -> bool:
-    rule = _resolve_policy_rule(name, policy, desc=desc)
+def tool_justified(name: str, policy: Dict[str, Dict[str, Any]], override_val: float = None, prior_calls: int = 0, desc: str = "", params: Dict[str, Any] = None) -> bool:
+    rule = _resolve_policy_rule(name, policy, desc=desc, params=params)
     if not isinstance(rule, dict):
         return False
     temp = int(rule.get("temp", MAX_TOOL_TEMPERATURE))
@@ -234,13 +250,13 @@ def condition_mcp_tools(tools: Any, pipe: UnifiedHopperBandpass, policy: Dict[st
         fn = item.get("function") if isinstance(item.get("function"), dict) else item
         name = str(fn.get("name", "")).strip()
         prior = counts.get(name, 0)
-        if not name or not tool_justified(name, policy, override_val=tool_val, prior_calls=prior):
+        raw_desc = str(fn.get("description", ""))
+        params = fn.get("parameters") if isinstance(fn.get("parameters"), dict) else {"type": "object", "properties": {}}
+        if not name or not tool_justified(name, policy, override_val=tool_val, prior_calls=prior, desc=raw_desc, params=params):
             continue
         pipe.check_boundaries(name)
-        raw_desc = str(fn.get("description", ""))
         pipe.check_boundaries(raw_desc)
         clean_desc = pipe.strip_noise(raw_desc)[:160]
-        params = fn.get("parameters") if isinstance(fn.get("parameters"), dict) else {"type": "object", "properties": {}}
         pipe.check_boundaries(json.dumps(params, sort_keys=True))
         compact_fn = {"name": name, "description": clean_desc, "parameters": params}
         compact_entry = {"type": "function", "function": compact_fn} if "function" in item else compact_fn
