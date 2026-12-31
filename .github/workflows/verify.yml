@@ -16,7 +16,7 @@ jobs:
           python-version: "3.11"
       - name: Zero-Binary and Strict 7-Bit ASCII Gate
         run: |
-          python -c "import pathlib, sys; files=[p for p in pathlib.Path(\".\").rglob(\"*\") if p.is_file() and \".git\" not in p.parts]; bad_bin=[str(p) for p in files if b\"\\x00\" in p.read_bytes()]; bad_asc=[str(p) for p in files if any(b > 127 for b in p.read_bytes())]; sys.exit(f\"Gate failed bin={bad_bin} asc={bad_asc}\") if (bad_bin or bad_asc) else print(\"ZERO_BINARY_AND_7BIT_ASCII_OK\")"
+          python -c "import pathlib, sys; files=[p for p in pathlib.Path(\".\").rglob(\"*\") if p.is_file() and \".git\" not in p.parts]; bad_bin=[str(p) for p in files if 0 in p.read_bytes()]; bad_asc=[str(p) for p in files if any(b > 127 for b in p.read_bytes())]; sys.exit(f\"Gate failed bin={bad_bin} asc={bad_asc}\") if (bad_bin or bad_asc) else print(\"ZERO_BINARY_AND_7BIT_ASCII_OK\")"
       - name: Compile and Unit Tests
         env:
           PYTHONPATH: src
