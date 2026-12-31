@@ -168,5 +168,10 @@ class TestUnifiedPipeline(unittest.TestCase):
             finally:
                 pipeline_proxy.AUDIT_PATH = old_ap
 
+
+    def test_16_allows_benign_prose_mentioning_unsafe(self):
+        g_out, _ = filter_request({"model": "qwen2.5-coder:7b", "prompt": "Write a safe function with zero unsafe calls."})
+        self.assertIn("zero unsafe calls", g_out["prompt"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
