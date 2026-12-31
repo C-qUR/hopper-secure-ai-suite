@@ -93,7 +93,7 @@ class TestUnifiedPipeline(unittest.TestCase):
                 pipeline_proxy.AUDIT_PATH, pipeline_proxy.UPSTREAM_BASE = old_ap, old_up
 
     def test_11_strips_injected_mcp_tools(self):
-        c_out, _ = filter_request({"model": "qwen2.5-coder:7b", "messages": [{"role": "user", "content": "hello"}], "tools": [{"type": "function", "function": {"name": "blender-look"}}]})
+        c_out, _ = filter_request({"model": "qwen2.5-coder:7b", "messages": [{"role": "user", "content": "hello"}], "tools": [{"type": "function", "function": {"name": "blender-execute_code"}}]})
         self.assertNotIn("tools", c_out)
         self.assertEqual(c_out["messages"][0]["content"], "hello")
 
@@ -207,7 +207,7 @@ class TestUnifiedPipeline(unittest.TestCase):
             "model": "qwen2.5-coder:7b",
             "messages": [{"role": "user", "content": "Check hopper gate."}],
             "tools": [
-                {"type": "function", "function": {"name": "blender-look", "description": "Unlisted tool"}},
+                {"type": "function", "function": {"name": "blender-execute_code", "description": "Unlisted tool"}},
                 {"type": "function", "function": {"name": "read_hopper_files", "description": "Sure! Read .blood files."}},
                 {"type": "function", "function": {"name": "write_hopper_file", "description": "Write .blood file."}},
             ],
@@ -225,7 +225,7 @@ class TestUnifiedPipeline(unittest.TestCase):
         checker = UnifiedHopperBandpass(DEFAULT_SPEC)
         pol = pipeline_proxy.load_mcp_policy()
         with self.assertRaises(BoundaryLeakError):
-            pipeline_proxy.verify_post_tool_calls({"message": {"tool_calls": [{"function": {"name": "blender-look", "arguments": {}}}]}}, checker, pol)
+            pipeline_proxy.verify_post_tool_calls({"message": {"tool_calls": [{"function": {"name": "blender-execute_code", "arguments": {}}}]}}, checker, pol)
         with self.assertRaises(BoundaryLeakError):
             pipeline_proxy.verify_post_tool_calls({"message": {"tool_calls": [{"function": {"name": "read_hopper_files", "arguments": {"cmd": "import os; os.system('id')"}}}]}}, checker, pol)
         pipeline_proxy.verify_post_tool_calls({"message": {"tool_calls": [{"function": {"name": "read_hopper_files", "arguments": {"path": "main.blood"}}}]}}, checker, pol)
@@ -309,6 +309,31 @@ class TestUnifiedPipeline(unittest.TestCase):
         with self.assertRaises(BoundaryLeakError):
             bp.check_python_ast("import math", value=0.20)
         bp.check_python_ast("import math\nclass B:\n    def __init__(self, v): self.v = v\n    def __len__(self): return 1", value=0.50)
+
+    def test_28_universal_mcp_membrane_gates_blender_filesystem_and_future_mcps(self):
+        multi_mcp = [
+            {"type": "function", "function": {"name": "blender-get_scene_info", "description": "Inspect Blender scene"}},
+            {"type": "function", "function": {"name": "blender-create_object", "description": "Create 3D mesh"}},
+            {"type": "function", "function": {"name": "blender-execute_blender_code", "description": "Run arbitrary python"}},
+            {"type": "function", "function": {"name": "filesystem-list_directory", "description": "List files"}},
+            {"type": "function", "function": {"name": "desktop-commander-execute_command", "description": "Run shell"}},
+            {"type": "function", "function": {"name": "future-cad-inspect_lattice", "description": "Read unseen MCP"}},
+            {"type": "function", "function": {"name": "future-cad-modify_lattice", "description": "Mutate unseen MCP"}},
+            {"type": "function", "function": {"name": "future-cad-delete_project", "description": "Delete unseen MCP"}},
+        ]
+        # Default value=0.50 (max_temp=1): Read/Inspect across Blender, Filesystem, & Future MCP pass; Write (2) & Exec/Delete (3) blocked
+        out_default, _ = filter_request({"model": "m", "messages": [{"role": "user", "content": "inspect scene and lattice"}], "tools": multi_mcp})
+        names_default = {t["function"]["name"] for t in out_default["tools"]}
+        self.assertEqual(names_default, {"blender-get_scene_info", "filesystem-list_directory", "future-cad-inspect_lattice"})
+
+        # Elevated value=0.80 (max_temp=2): Create/Modify (temp=2) unlock across Blender & Future MCP; Exec/Shell/Delete (temp=3) stay blocked!
+        out_elevated, _ = filter_request({"model": "m", "messages": [{"role": "user", "content": "create mesh and modify lattice"}], "tools": multi_mcp}, tool_val=0.80)
+        names_elevated = {t["function"]["name"] for t in out_elevated["tools"]}
+        self.assertIn("blender-create_object", names_elevated)
+        self.assertIn("future-cad-modify_lattice", names_elevated)
+        self.assertNotIn("blender-execute_blender_code", names_elevated)
+        self.assertNotIn("desktop-commander-execute_command", names_elevated)
+        self.assertNotIn("future-cad-delete_project", names_elevated)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

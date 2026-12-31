@@ -148,15 +148,35 @@ def load_mcp_policy() -> Dict[str, Dict[str, Any]]:
         raise ValueError("HOPPER_MCP_POLICY must be a JSON object")
     return parsed
 
-def _resolve_policy_rule(name: str, policy: Dict[str, Dict[str, Any]]) -> Any:
-    if name in policy:
+MAX_ACTIVE_TOOLS = 12
+BAND0_VERBS = ("read", "get", "list", "search", "inspect", "show", "view", "describe", "status", "info", "ping", "find", "count")
+BAND1_VERBS = ("check", "test", "lint", "verify", "validate", "query", "calculate", "render", "capture", "screenshot", "run_hopper_gate")
+BAND3_VERBS = ("execute", "exec", "shell", "command", "terminal", "process", "powershell", "bash", "cmd", "delete", "remove", "kill", "drop", "format", "wipe")
+
+def infer_tool_temperature(name: str, desc: str = "") -> int:
+    clean = name.lower().replace("-", "_")
+    parts = [p for p in clean.split("_") if p]
+    tail = "_".join(parts[1:]) if len(parts) > 1 else clean
+    tokens = set(parts)
+    if tokens & set(BAND3_VERBS) or any(k in clean for k in ("execute_code", "run_command", "delete_", "remove_", "kill_")):
+        return 3
+    if clean.endswith("run_hopper_gate") or any(tail.startswith(v) for v in BAND1_VERBS) or (tokens & set(BAND1_VERBS)):
+        return 1
+    if any(tail.startswith(v) for v in BAND0_VERBS) or (tokens & set(BAND0_VERBS) and not (tokens & {"write", "create", "update", "set", "edit", "modify", "add", "move"})):
+        return 0
+    return 2
+
+def _resolve_policy_rule(name: str, policy: Dict[str, Dict[str, Any]], desc: str = "") -> Dict[str, Any]:
+    if name in policy and isinstance(policy[name], dict):
         return policy[name]
     for prefix in ("hopper-gate-", "hopper_gate_"):
         if name.startswith(prefix):
             base = name[len(prefix):]
-            if base in policy:
+            if base in policy and isinstance(policy[base], dict):
                 return policy[base]
-    return None
+    t = infer_tool_temperature(name, desc)
+    default_val = 0.50
+    return {"temp": t, "value": default_val}
 
 def _turn_tool_counts(messages: List[Dict[str, Any]]) -> Dict[str, int]:
     counts: Dict[str, int] = {}
@@ -173,8 +193,8 @@ def _turn_tool_counts(messages: List[Dict[str, Any]]) -> Dict[str, int]:
                     counts[tname] = counts.get(tname, 0) + 1
     return counts
 
-def tool_justified(name: str, policy: Dict[str, Dict[str, Any]], override_val: float = None, prior_calls: int = 0) -> bool:
-    rule = _resolve_policy_rule(name, policy)
+def tool_justified(name: str, policy: Dict[str, Dict[str, Any]], override_val: float = None, prior_calls: int = 0, desc: str = "") -> bool:
+    rule = _resolve_policy_rule(name, policy, desc=desc)
     if not isinstance(rule, dict):
         return False
     temp = int(rule.get("temp", MAX_TOOL_TEMPERATURE))
@@ -182,14 +202,28 @@ def tool_justified(name: str, policy: Dict[str, Dict[str, Any]], override_val: f
     eff_val = base_val / (1.0 + max(0, prior_calls))
     return 0.0 <= eff_val <= 1.0 and 0 <= temp <= int(eff_val * MAX_TOOL_TEMPERATURE)
 
-def condition_mcp_tools(tools: Any, pipe: UnifiedHopperBandpass, policy: Dict[str, Dict[str, Any]], active: List[str], tool_val: float = None, turn_counts: Dict[str, int] = None) -> List[Dict[str, Any]]:
+def _tool_resonance(name: str, desc: str, prompt_words: set) -> Tuple[int, int]:
+    hay = set(re.findall(r"[a-z0-9]+", (name + " " + desc).lower()))
+    overlap = len(hay & prompt_words)
+    return (-overlap, infer_tool_temperature(name, desc))
+
+def condition_mcp_tools(tools: Any, pipe: UnifiedHopperBandpass, policy: Dict[str, Dict[str, Any]], active: List[str], tool_val: float = None, turn_counts: Dict[str, int] = None, prompt_text: str = "") -> List[Dict[str, Any]]:
     if not isinstance(tools, list):
         return []
     counts = turn_counts or {}
+    prompt_words = set(re.findall(r"[a-z0-9]+", prompt_text.lower()))
+    ranked = sorted(
+        [t for t in tools if isinstance(t, dict)],
+        key=lambda it: _tool_resonance(
+            str((it.get("function") if isinstance(it.get("function"), dict) else it).get("name", "")),
+            str((it.get("function") if isinstance(it.get("function"), dict) else it).get("description", "")),
+            prompt_words,
+        ),
+    )
     approved: List[Dict[str, Any]] = []
-    for item in tools:
-        if not isinstance(item, dict):
-            continue
+    for item in ranked:
+        if len(approved) >= MAX_ACTIVE_TOOLS:
+            break
         fn = item.get("function") if isinstance(item.get("function"), dict) else item
         name = str(fn.get("name", "")).strip()
         prior = counts.get(name, 0)
@@ -277,7 +311,8 @@ def filter_request(payload: Dict[str, Any], root_spec: str = DEFAULT_SPEC, tool_
     elif "messages" in payload and isinstance(payload["messages"], list):
         active = ["root_inv"]
         turn_counts = _turn_tool_counts(payload["messages"])
-        approved_tools = condition_mcp_tools(payload.get("tools"), pipe, policy, active, tool_val=tool_val, turn_counts=turn_counts)
+        last_prompt = " ".join(str(m.get("content", "")) for m in payload["messages"][-2:])
+        approved_tools = condition_mcp_tools(payload.get("tools"), pipe, policy, active, tool_val=tool_val, turn_counts=turn_counts, prompt_text=last_prompt)
         total_m = len(payload["messages"])
         for idx, msg in enumerate(payload["messages"]):
             role = str(msg.get("role", "user"))

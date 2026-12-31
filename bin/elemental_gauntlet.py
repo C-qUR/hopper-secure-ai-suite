@@ -20,8 +20,9 @@ def run_elemental_gauntlet() -> None:
         noise = "".join(rng.choice(alpha) for _ in range(rng.randint(1, 120))) + (" " + rng.choice(toks) if rng.random() < 0.4 else "")
         req = {"model": "qwen2.5-coder:7b", "messages": [{"role": rng.choice(["user", "assistant", "tool", "system"]), "content": noise}], "tools": [{"type": "function", "function": {"name": rng.choice(toks), "description": noise}}]}
         try:
-            c_out, hdrs = px.filter_request(req, tool_val=rng.choice([0.0, 0.50, 0.80, 1.0, -1.0, 9.9]))
-            assert all(t["function"]["name"].startswith("hopper-gate-") or t["function"]["name"] in px.DEFAULT_MCP_POLICY for t in c_out.get("tools", []))
+            tv = rng.choice([0.0, 0.50, 0.80, 1.0, -1.0, 9.9])
+            c_out, hdrs = px.filter_request(req, tool_val=tv)
+            assert all(px.tool_justified(t["function"]["name"], px.DEFAULT_MCP_POLICY, override_val=tv) for t in c_out.get("tools", []))
             assert len(hdrs["X-Bandpass-Anchor"]) == 16 and len(hdrs["X-Handoff-Seal"]) == 16
         except px.BoundaryLeakError:
             pass
