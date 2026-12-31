@@ -271,5 +271,11 @@ class TestUnifiedPipeline(unittest.TestCase):
                 else:
                     os.environ["HOPPER_MCP_VALUE"] = old_val
 
+    def test_24_promotes_inline_json_tool_call_after_gate_check(self):
+        parsed = {"message": {"role": "assistant", "content": '{"name": "hopper-gate-run_hopper_gate", "arguments": {}}'}}
+        pipeline_proxy.verify_post_tool_calls(parsed, UnifiedHopperBandpass(DEFAULT_SPEC), pipeline_proxy.load_mcp_policy())
+        self.assertEqual(parsed["message"]["content"], "")
+        self.assertEqual(parsed["message"]["tool_calls"][0]["function"]["name"], "hopper-gate-run_hopper_gate")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

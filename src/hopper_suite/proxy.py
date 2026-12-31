@@ -177,7 +177,28 @@ def _check_arg_leaves(val: Any, checker: UnifiedHopperBandpass) -> None:
         for item in val:
             _check_arg_leaves(item, checker)
 
+def _promote_inline_tool_json(parsed: Dict[str, Any]) -> bool:
+    msg = parsed.get("message")
+    if not isinstance(msg, dict) or msg.get("tool_calls"):
+        return False
+    raw = str(msg.get("content", "")).strip()
+    if raw.startswith("```"):
+        raw = re.sub(r"^```(?:json|python)?\s*|\s*```\Z", "", raw, flags=re.S | re.I).strip()
+    if not (raw.startswith("{") and raw.endswith("}")):
+        return False
+    try:
+        obj = json.loads(raw)
+    except Exception:
+        return False
+    if isinstance(obj, dict) and isinstance(obj.get("name"), str) and "arguments" in obj:
+        args = obj["arguments"] if isinstance(obj["arguments"], dict) else {}
+        msg["tool_calls"] = [{"function": {"name": obj["name"], "arguments": args}}]
+        msg["content"] = ""
+        return True
+    return False
+
 def verify_post_tool_calls(parsed: Dict[str, Any], checker: UnifiedHopperBandpass, policy: Dict[str, Dict[str, Any]], tool_val: float = None) -> None:
+    _promote_inline_tool_json(parsed)
     msg = parsed.get("message") if isinstance(parsed.get("message"), dict) else {}
     tcalls = msg.get("tool_calls") or parsed.get("tool_calls")
     if not tcalls:
@@ -396,7 +417,8 @@ class PipelineProxyHandler(BaseHTTPRequestHandler):
             self.send_json(422, json.dumps({"error": str(exc), "blocked_post_inference": True}).encode("utf-8"))
             return
         record_verdict("passed", "PASSED", self.path, "ok", hdrs["X-Bandpass-Anchor"])
-        out_bytes = (json.dumps(parsed, separators=(",", ":")) + "\n").encode("utf-8") if wants_stream else body
+        has_tc = isinstance(parsed.get("message"), dict) and bool(parsed["message"].get("tool_calls"))
+        out_bytes = (json.dumps(parsed, separators=(",", ":")) + ("\n" if wants_stream else "")).encode("utf-8") if (wants_stream or has_tc) else body
         ctype = "application/x-ndjson" if wants_stream else "application/json"
         self.send_json(200, out_bytes, extra=hdrs, ctype=ctype)
 
