@@ -1,4 +1,4 @@
-import ast, hashlib, json, os, re, threading, time, urllib.error, urllib.request
+import ast, hashlib, hmac, json, os, re, threading, time, urllib.error, urllib.request
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Dict, List, Any, Tuple
@@ -8,6 +8,13 @@ DEFAULT_SPEC = os.environ.get("BANDPASS_ROOT_SPEC", "INVARIANT: pure_safe=true; 
 STATS = {"passed": 0, "blocked_hop0": 0, "blocked_post": 0, "upstream_502": 0}
 STATS_LOCK = threading.Lock()
 AUDIT_PATH = os.environ.get("HOPPER_AUDIT_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "audit.jsonl"))
+
+def _digest_obj(data: bytes):
+    k = os.environ.get("HOPPER_SEAL_KEY", "").encode("utf-8")
+    return hmac.new(k, data, hashlib.sha256) if k else hashlib.sha256(data)
+
+def _digest_hex(data: bytes) -> str:
+    return _digest_obj(data).hexdigest()
 
 class AnchorDriftError(Exception):
     pass
@@ -128,7 +135,7 @@ class UnifiedHopperBandpass:
         for sid in drop:
             del self.slots[sid]
         canonical = json.dumps({"anchor": self.root_hash[:16], "bus": bus}, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        seal_sha = hashlib.sha256(canonical).hexdigest()
+        seal_sha = _digest_hex(canonical)
         elapsed_us = round((time.perf_counter() - t0) * 1_000_000.0, 2)
         return {"anchor": self.root_hash[:16], "bus": bus, "seal_sha256": seal_sha, "elapsed_us": elapsed_us, "cooled_dropped": len(drop)}
 
@@ -396,7 +403,7 @@ def verify_audit_chain(path: str = None) -> Tuple[bool, int, str]:
             if row.get("prev_hash") != prev:
                 raise ValueError(f"Audit chain broken at line {idx}: prev_hash mismatch")
             core = {k: row[k] for k in ("ts", "verdict", "path", "anchor", "detail", "prev_hash")}
-            expected = hashlib.sha256((prev + json.dumps(core, sort_keys=True, separators=(",", ":"))).encode("utf-8")).hexdigest()
+            expected = _digest_obj((prev + json.dumps(core, sort_keys=True, separators=(",", ":"))).encode("utf-8")).hexdigest()
             if row.get("entry_hash") != expected:
                 raise ValueError(f"Audit tamper detected at line {idx}: entry_hash mismatch")
             prev = expected
@@ -408,7 +415,7 @@ def record_verdict(stat_key: str, verdict: str, path: str, detail: str = "", anc
         STATS[stat_key] = STATS.get(stat_key, 0) + 1
         prev = _tail_hash(AUDIT_PATH)
         core = {"ts": round(time.time(), 3), "verdict": verdict, "path": path, "anchor": anchor, "detail": detail[:160], "prev_hash": prev}
-        ehash = hashlib.sha256((prev + json.dumps(core, sort_keys=True, separators=(",", ":"))).encode("utf-8")).hexdigest()
+        ehash = _digest_obj((prev + json.dumps(core, sort_keys=True, separators=(",", ":"))).encode("utf-8")).hexdigest()
         entry = {**core, "entry_hash": ehash}
         with open(AUDIT_PATH, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, separators=(",", ":")) + "\n")
@@ -424,7 +431,7 @@ def upstream_fetch(req: urllib.request.Request, timeout: int) -> Tuple[bytes, st
         raise UpstreamOfflineError(f"Upstream unreachable: {exc}") from exc
 
 class PipelineProxyHandler(BaseHTTPRequestHandler):
-    timeout = 15.0
+    timeout = float(os.environ.get("HOPPER_SOCKET_TIMEOUT", "15.0"))
 
     def log_message(self, fmt: str, *args: Any) -> None:
         return

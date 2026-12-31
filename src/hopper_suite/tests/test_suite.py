@@ -335,5 +335,37 @@ class TestUnifiedPipeline(unittest.TestCase):
         self.assertNotIn("desktop-commander-execute_command", names_elevated)
         self.assertNotIn("future-cad-delete_project", names_elevated)
 
+    def test_29_proxy_handler_enforces_finite_socket_read_deadline(self):
+        self.assertGreater(pipeline_proxy.PipelineProxyHandler.timeout, 0.0)
+        self.assertLessEqual(pipeline_proxy.PipelineProxyHandler.timeout, 30.0)
+
+    def test_30_hmac_seal_key_makes_handoff_seal_and_audit_chain_unforgeable(self):
+        import os, tempfile
+        req = {"model": "m", "messages": [{"role": "user", "content": "pure check"}]}
+        old_k, old_a = os.environ.get("HOPPER_SEAL_KEY"), pipeline_proxy.AUDIT_PATH
+        try:
+            os.environ.pop("HOPPER_SEAL_KEY", None)
+            _, h_plain = filter_request(req)
+            os.environ["HOPPER_SEAL_KEY"] = "hopper-v2-secret-key"
+            _, h_keyed = filter_request(req)
+            self.assertNotEqual(h_plain["X-Handoff-Seal"], h_keyed["X-Handoff-Seal"])
+            with tempfile.TemporaryDirectory() as td:
+                pipeline_proxy.AUDIT_PATH = os.path.join(td, "hmac_audit.jsonl")
+                pipeline_proxy.record_verdict("passed", "PASSED", "/api/chat", "ok", "anc")
+                v_fn = getattr(pipeline_proxy, "verify_audit_chain", None) or getattr(pipeline_proxy, "check_audit_chain", None)
+                if v_fn:
+                    res = v_fn()
+                    ok = res[0] if isinstance(res, tuple) else bool(res)
+                    self.assertTrue(ok)
+                    os.environ["HOPPER_SEAL_KEY"] = "wrong-attacker-key"
+                    with self.assertRaises(ValueError):
+                        v_fn()
+        finally:
+            pipeline_proxy.AUDIT_PATH = old_a
+            if old_k is None:
+                os.environ.pop("HOPPER_SEAL_KEY", None)
+            else:
+                os.environ["HOPPER_SEAL_KEY"] = old_k
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
