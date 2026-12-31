@@ -117,8 +117,18 @@ def load_mcp_policy() -> Dict[str, Dict[str, Any]]:
         raise ValueError("HOPPER_MCP_POLICY must be a JSON object")
     return parsed
 
+def _resolve_policy_rule(name: str, policy: Dict[str, Dict[str, Any]]) -> Any:
+    if name in policy:
+        return policy[name]
+    for prefix in ("hopper-gate-", "hopper_gate_"):
+        if name.startswith(prefix):
+            base = name[len(prefix):]
+            if base in policy:
+                return policy[base]
+    return None
+
 def tool_justified(name: str, policy: Dict[str, Dict[str, Any]], override_val: float = None) -> bool:
-    rule = policy.get(name)
+    rule = _resolve_policy_rule(name, policy)
     if not isinstance(rule, dict):
         return False
     temp = int(rule.get("temp", MAX_TOOL_TEMPERATURE))
