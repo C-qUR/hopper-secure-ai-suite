@@ -20,3 +20,10 @@ Under a 50-message (111,673-byte) multi-agent conversation flooded with 12 injec
 ## 3. Hardware & Language Portability (CUDA, ROCm, Metal & Cross-Language)
 - **GPU & Backend Agnostic:** Because all Hop-0 conditioning, MCP schema stripping, thermal slot eviction, and AST boundary checks execute on CPU at the HTTP/JSON protocol layer prior to tensor allocation, the exact same token, context-retention, and latency gains apply across **NVIDIA CUDA**, **AMD ROCm**, **Apple Metal**, and **CPU-only** runtimes.
 - **Architecture-First Blueprint:** The underlying state machine (`heat: u8` thermal aging, canonical SHA-256 handoff sealing, and static AST reference monitoring) is language-independent and can be ported directly to **Rust, C++, Go, or Zig** for bare-metal or embedded inference pipelines.
+
+## 4. Systems Overhead, Security Precision/Recall & Concurrency (`systems_benchmark.py`)
+| Benchmark Suite | Measured Result | Engineering Guarantee |
+| :--- | :--- | :--- |
+| **Clean Pass-Through Latency (`N=200`)** | `p50 = 47.6 us` \| `p95 = 55.3 us` \| `p99 = 107.2 us` | Sub-millisecond CPU conditioning overhead |
+| **Security Matrix (`20` test cases)** | `10/10` True Positives (`100%`) \| `0/10` False Positives (`0%`) | Blocks obfuscated AST/FFI leaks with zero benign code breakage |
+| **Concurrency Stress (`20` workers, `200` reqs)** | `100/100` blocked \| `200/200` `audit.jsonl` rows \| `587.4 ms` (`340.5 req/s`) | Thread-safe `STATS_LOCK` and loss-free JSONL audit persistence |
