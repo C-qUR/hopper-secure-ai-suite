@@ -101,9 +101,91 @@ class UnifiedHopperBandpass:
         elapsed_us = round((time.perf_counter() - t0) * 1_000_000.0, 2)
         return {"anchor": self.root_hash[:16], "bus": bus, "seal_sha256": seal_sha, "elapsed_us": elapsed_us, "cooled_dropped": len(drop)}
 
-def filter_request(payload: Dict[str, Any], root_spec: str = DEFAULT_SPEC) -> Tuple[Dict[str, Any], Dict[str, str]]:
+MAX_TOOL_TEMPERATURE = 3
+DEFAULT_MCP_POLICY = {
+    "read_hopper_files": {"temp": 0, "value": 0.50},
+    "run_hopper_gate": {"temp": 1, "value": 0.50},
+    "write_hopper_file": {"temp": 2, "value": 0.80},
+}
+
+def load_mcp_policy() -> Dict[str, Dict[str, Any]]:
+    raw = os.environ.get("HOPPER_MCP_POLICY", "").strip()
+    if not raw:
+        return dict(DEFAULT_MCP_POLICY)
+    parsed = json.loads(raw)
+    if not isinstance(parsed, dict):
+        raise ValueError("HOPPER_MCP_POLICY must be a JSON object")
+    return parsed
+
+def tool_justified(name: str, policy: Dict[str, Dict[str, Any]], override_val: float = None) -> bool:
+    rule = policy.get(name)
+    if not isinstance(rule, dict):
+        return False
+    temp = int(rule.get("temp", MAX_TOOL_TEMPERATURE))
+    val = float(rule.get("value", 0.0) if override_val is None else override_val)
+    return 0.0 <= val <= 1.0 and 0 <= temp <= int(val * MAX_TOOL_TEMPERATURE)
+
+def condition_mcp_tools(tools: Any, pipe: UnifiedHopperBandpass, policy: Dict[str, Dict[str, Any]], active: List[str], tool_val: float = None) -> List[Dict[str, Any]]:
+    if not isinstance(tools, list):
+        return []
+    approved: List[Dict[str, Any]] = []
+    for item in tools:
+        if not isinstance(item, dict):
+            continue
+        fn = item.get("function") if isinstance(item.get("function"), dict) else item
+        name = str(fn.get("name", "")).strip()
+        if not name or not tool_justified(name, policy, override_val=tool_val):
+            continue
+        raw_desc = str(fn.get("description", ""))
+        pipe.check_boundaries(name + " " + raw_desc)
+        clean_desc = pipe.strip_noise(raw_desc)[:160]
+        params = fn.get("parameters") if isinstance(fn.get("parameters"), dict) else {"type": "object", "properties": {}}
+        pipe.check_boundaries(json.dumps(params, sort_keys=True))
+        compact_fn = {"name": name, "description": clean_desc, "parameters": params}
+        compact_entry = {"type": "function", "function": compact_fn} if "function" in item else compact_fn
+        sid = f"tool_{name}"
+        pipe.ingest(sid, json.dumps(compact_fn, sort_keys=True, separators=(",", ":")), heat=85, settled=True)
+        active.append(sid)
+        approved.append(compact_entry)
+    return approved
+
+def _check_arg_leaves(val: Any, checker: UnifiedHopperBandpass) -> None:
+    if isinstance(val, str):
+        checker.check_boundaries(val)
+        s = val.strip()
+        if (s.startswith("{") and s.endswith("}")) or (s.startswith("[") and s.endswith("]")):
+            try:
+                _check_arg_leaves(json.loads(s), checker)
+            except Exception:
+                pass
+    elif isinstance(val, dict):
+        for k, v in val.items():
+            checker.check_boundaries(str(k))
+            _check_arg_leaves(v, checker)
+    elif isinstance(val, list):
+        for item in val:
+            _check_arg_leaves(item, checker)
+
+def verify_post_tool_calls(parsed: Dict[str, Any], checker: UnifiedHopperBandpass, policy: Dict[str, Dict[str, Any]], tool_val: float = None) -> None:
+    msg = parsed.get("message") if isinstance(parsed.get("message"), dict) else {}
+    tcalls = msg.get("tool_calls") or parsed.get("tool_calls")
+    if not tcalls:
+        return
+    if not isinstance(tcalls, list):
+        raise BoundaryLeakError("Malformed tool_calls structure")
+    for tc in tcalls:
+        if not isinstance(tc, dict):
+            raise BoundaryLeakError("Invalid tool_call entry")
+        fn = tc.get("function") if isinstance(tc.get("function"), dict) else tc
+        name = str(fn.get("name", "")).strip()
+        if not tool_justified(name, policy, override_val=tool_val):
+            raise BoundaryLeakError(f"Blocked unauthorized MCP tool call: {name or 'unknown'}")
+        _check_arg_leaves(fn.get("arguments", {}), checker)
+
+def filter_request(payload: Dict[str, Any], root_spec: str = DEFAULT_SPEC, tool_val: float = None) -> Tuple[Dict[str, Any], Dict[str, str]]:
     pipe = UnifiedHopperBandpass(root_spec=root_spec)
     pipe.ingest("root_inv", root_spec, heat=95, settled=True)
+    policy = load_mcp_policy()
     if "prompt" in payload and isinstance(payload["prompt"], str):
         pipe.ingest("user_prompt", payload["prompt"], heat=90, settled=True)
         sealed = pipe.seal_bus(root_spec, ["root_inv", "user_prompt"])
@@ -111,6 +193,7 @@ def filter_request(payload: Dict[str, Any], root_spec: str = DEFAULT_SPEC) -> Tu
         out = {**payload, "prompt": conditioned}
     elif "messages" in payload and isinstance(payload["messages"], list):
         active = ["root_inv"]
+        approved_tools = condition_mcp_tools(payload.get("tools"), pipe, policy, active, tool_val=tool_val)
         total_m = len(payload["messages"])
         for idx, msg in enumerate(payload["messages"]):
             role = str(msg.get("role", "user"))
@@ -119,16 +202,23 @@ def filter_request(payload: Dict[str, Any], root_spec: str = DEFAULT_SPEC) -> Tu
             is_pinned = (role == "system") or (idx == 0) or (idx >= total_m - 2)
             if role == "system":
                 pipe.slots[sid] = SignalSlot(sid, content, 95, True)
+            elif role == "tool":
+                tool_heat = 82 if idx >= total_m - 2 else max(10, 76 - (((total_m - 2) - idx) * 8))
+                pipe.ingest(sid, content, heat=tool_heat, settled=False)
+                if idx >= total_m - 2:
+                    active.append(sid)
             elif is_pinned:
                 pipe.ingest(sid, content, heat=95, settled=True)
             else:
                 age = (total_m - 2) - idx
                 pipe.ingest(sid, content, heat=max(10, 82 - (age * 6)), settled=False)
-            if is_pinned:
+            if is_pinned and role != "tool":
                 active.append(sid)
         sealed = pipe.seal_bus(root_spec, active)
         bmap = {x["id"]: x["payload"] for x in sealed["bus"]}
         out = {k: v for k, v in payload.items() if k != "tools"}
+        if approved_tools:
+            out["tools"] = approved_tools
         out["messages"] = [{**m, "content": bmap[f"msg_{i}"]} for i, m in enumerate(payload["messages"]) if f"msg_{i}" in bmap]
     else:
         sealed = pipe.seal_bus(root_spec, ["root_inv"])
@@ -265,7 +355,9 @@ class PipelineProxyHandler(BaseHTTPRequestHandler):
             data = json.loads(raw)
             wants_stream = bool(data.get("stream", False))
             spec = self.headers.get("X-Root-Spec", DEFAULT_SPEC)
-            filtered, hdrs = filter_request(data, root_spec=spec)
+            raw_tval = self.headers.get("X-Tool-Value")
+            tval = float(raw_tval) if raw_tval is not None else None
+            filtered, hdrs = filter_request(data, root_spec=spec, tool_val=tval)
             filtered["stream"] = False
         except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError, AttributeError) as exc:
             record_verdict("blocked_hop0", "BLOCKED_HOP0", self.path, f"Malformed payload: {exc}")
@@ -285,7 +377,9 @@ class PipelineProxyHandler(BaseHTTPRequestHandler):
         try:
             parsed = json.loads(body.decode("utf-8"))
             reply_text = parsed.get("response") or parsed.get("message", {}).get("content", "")
-            UnifiedHopperBandpass(root_spec=spec).check_boundaries(str(reply_text))
+            post_checker = UnifiedHopperBandpass(root_spec=spec)
+            post_checker.check_boundaries(str(reply_text))
+            verify_post_tool_calls(parsed, post_checker, load_mcp_policy(), tool_val=tval)
         except BoundaryLeakError as exc:
             record_verdict("blocked_post", "BLOCKED_POST", self.path, str(exc), hdrs["X-Bandpass-Anchor"])
             self.send_json(422, json.dumps({"error": str(exc), "blocked_post_inference": True}).encode("utf-8"))

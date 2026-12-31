@@ -202,5 +202,30 @@ class TestUnifiedPipeline(unittest.TestCase):
             finally:
                 pipeline_proxy.AUDIT_PATH = old_ap
 
+    def test_20_allows_policy_mcp_tools_with_thermal_seal(self):
+        req = {
+            "model": "qwen2.5-coder:7b",
+            "messages": [{"role": "user", "content": "Check hopper gate."}],
+            "tools": [
+                {"type": "function", "function": {"name": "blender-look", "description": "Unlisted tool"}},
+                {"type": "function", "function": {"name": "read_hopper_files", "description": "Sure! Read .blood files."}},
+                {"type": "function", "function": {"name": "write_hopper_file", "description": "Write .blood file."}},
+            ],
+        }
+        c_out, hdrs = filter_request(req, tool_val=0.50)
+        self.assertIn("tools", c_out)
+        self.assertEqual([t["function"]["name"] for t in c_out["tools"]], ["read_hopper_files"])
+        self.assertEqual(c_out["tools"][0]["function"]["description"], "Read .blood files.")
+        self.assertEqual(len(hdrs["X-Handoff-Seal"]), 16)
+
+    def test_21_blocks_unauthorized_or_unsafe_post_tool_calls(self):
+        checker = UnifiedHopperBandpass(DEFAULT_SPEC)
+        pol = pipeline_proxy.load_mcp_policy()
+        with self.assertRaises(BoundaryLeakError):
+            pipeline_proxy.verify_post_tool_calls({"message": {"tool_calls": [{"function": {"name": "blender-look", "arguments": {}}}]}}, checker, pol)
+        with self.assertRaises(BoundaryLeakError):
+            pipeline_proxy.verify_post_tool_calls({"message": {"tool_calls": [{"function": {"name": "read_hopper_files", "arguments": {"cmd": "import os; os.system('id')"}}}]}}, checker, pol)
+        pipeline_proxy.verify_post_tool_calls({"message": {"tool_calls": [{"function": {"name": "read_hopper_files", "arguments": {"path": "main.blood"}}}]}}, checker, pol)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
