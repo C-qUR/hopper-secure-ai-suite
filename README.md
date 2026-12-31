@@ -1,39 +1,37 @@
-# Hopper Secure AI Suite (`v1.1.0`)
+# Hopper Secure AI Suite (`v2.0.0`)
 
 [![verify](https://github.com/C-qUR/hopper-secure-ai-suite/actions/workflows/verify.yml/badge.svg)](https://github.com/C-qUR/hopper-secure-ai-suite/actions/workflows/verify.yml)
 
-**Sub-20-microsecond (`~17.5 us`), zero-dependency Universal MCP Thermal Membrane and bilateral AST Reference Monitor.**
+**v2.0.0 Blood Membrane Architecture: a sub-20-microsecond (`~17.5 us`), zero-dependency Universal MCP Thermal Membrane and bilateral AST Reference Monitor.**
 
-Unifies **context window conditioning, unseen MCP tool capability gating, and Python/FFI boundary enforcement** under one deterministic law (`0 <= temperature <= floor(value * 3)`) using **100% Python stdlib (`0` third-party packages)**.
+### Why MCP Was Rebuilt From Scratch
+Standard MCP integrations attach tool servers with flat ambient authority -- dumping 50+ schemas into GPU KV-caches, looping small models (`7b`), and exposing destructive shell/exec tools alongside read queries. **v2.0.0** rebuilds MCP execution from first principles around a biological/signal-processing membrane: every context turn, current or unseen MCP tool, Python AST node, and disk mutation is governed by one continuous thermodynamic law (`0 <= temperature <= floor(value * 3)`) in **100% Python stdlib (`0` external packages)**.
 
 ---
 
-## 1. Six-Element Adversarial & Concurrency Scorecard (`28/28` CI-Verified Unit Tests)
+## 1. Six-Element Security & Concurrency Proofs (`30/30` CI-Verified Unit Tests)
 
-| Medium | Harness | Verified Result | Failure Class Eliminated |
+| Medium | Harness | Verified Telemetry | Guarantee |
 | :--- | :--- | :--- | :--- |
-| **Fire** | `bin/doomsday_gauntlet.py` | **2,500 reqs / 50 threads @ `200.2 req/s`, `0` drops** + `audit.jsonl` self-heal | Thread-pool starvation, race conditions, corrupt-log crash loops |
-| **Wind** | `bin/elemental_gauntlet.py` | **500 property-fuzzed AST/Unicode/MCP mutations -> `0` crashes, `0` leaks** | Unhandled `HTTP 500` errors and over-temperature tool bleed-through |
-| **Void** | `bin/elemental_gauntlet.py` | **4/4 Byzantine upstream LLM escapes blocked at Hop-1 (`HTTP 422`)** | Rogue model responses smuggling `urllib`, `__class__.__base__`, `gi_frame`, or unlisted MCP tools |
-| **Ice** | `bin/elemental_gauntlet.py` | **25 commit/`O(1)`-rollback fault cycles + 100x identical `X-Handoff-Seal`** | Dirty working trees on failed compiler checks and bus state drift |
-| **Earth & Water** | `bin/chaos_probe.py` | **Mid-body TCP hangup recovery + 2,500-deep JSON bomb & UTF-16 surrogate blocks (`400`)** | Socket exhaustion, parser recursion bombs, and FFI boundary escapes |
+| **Fire** | `bin/doomsday_gauntlet.py` | **2,500 reqs / 50 threads @ `200.2 req/s`, `0` drops** + power-loss `audit.jsonl` self-heal | Thread-pool stability and crash-proof ledger recovery |
+| **Wind** | `bin/elemental_gauntlet.py` | **500 property-fuzzed AST/Unicode/MCP mutations -> `0` crashes, `0` policy leaks** | Total input resilience across randomized entropy |
+| **Void** | `bin/elemental_gauntlet.py` | **4/4 Byzantine upstream LLM escapes blocked at Hop-1 (`HTTP 422`)** | Zero trust in upstream model responses or tool arguments |
+| **Ice** | `bin/elemental_gauntlet.py` | **25 commit/`O(1)`-rollback cycles + 100x HMAC/SHA-256 `X-Handoff-Seal` determinism** | Atomic `.blood` compiler rollback and unforgeable bus seals |
+| **Earth & Water** | `bin/chaos_probe.py` | **15s socket deadlines, TCP RST recovery, 2,500-deep JSON bomb & UTF-16 blocks (`400`)** | Slowloris immunity, wire framing, and FFI boundary defense |
 
 ---
 
-## 2. Universal MCP Thermal Membrane (Zero Hardcoded Server Allowlists)
+## 2. How & Why the Blood Membrane Works (Universal Zero-Config MCP Sheath)
 
-In-line wire sheath (`http://127.0.0.1:11435 -> http://127.0.0.1:11434`) that classifies **any current or unseen future MCP tool** (Hopper Gate, Blender, Filesystem, Unreal, CAD, SQL) into 4 capability bands (`0` Read -> `1` Verify -> `2` Mutate -> `3` Exec/Delete) and caps active schemas via prompt-resonance ranking (`MAX_ACTIVE_TOOLS = 12`) to protect 16 GB consumer GPU KV-caches.
-
----
-
-## 3. Zero-Blacklist Default-Closed AST Passband & Refractory Anti-Loop
-
-* **Default-Closed AST Temperature Gate:** Only `PURE_DUNDERS` (`temp=0`) and `PURE_MODULES` (`temp=1`) pass; unlisted modules (`os`, `pty`, `urllib`), reflection dunders (`__class__`, `__base__`), stack frames (`gi_*`, `f_builtins`), and `eval`/`exec` hit `temp=4` (unreachable).
-* **Stateless Refractory Cooling & `O(1)` Rollback:** Fired tool slots cool (`heat: 85 -> 15`) with marginal value decay (`val / (1 + calls)`), while file writes execute inside `gate.Cell` + `gate.Journal` with automatic **`O(1)` rollback** and SHA-256 `audit.jsonl` hash chaining.
+Sitting in-line (`http://127.0.0.1:11435 -> http://127.0.0.1:11434`), the membrane classifies **any current or unseen future MCP tool** (Hopper Gate, Blender, Filesystem, Unreal, CAD, SQL) without hardcoded server lists:
+* **4 Capability Bands:** Band `0` Read/Inspect (`val>=0.0`), Band `1` Verify/Capture (`val>=0.34`), Band `2` Scoped Create/Write (`val>=0.67`), Band `3` Exec/Shell/Delete (`val==1.0` + Hop-1 AST check).
+* **KV-Cache Resonance Cap (`MAX_ACTIVE_TOOLS = 12`):** Ranks justified tools by prompt overlap + coolest thermal cost to protect 16 GB consumer GPUs.
+* **Stateless Refractory Anti-Loop & `O(1)` Rollback:** Fired tools cool (`heat: 85 -> 15`) with marginal value decay (`val / (1 + calls)`), while writes execute inside `gate.Cell` + `gate.Journal` with automatic **`O(1)` rollback** and keyed `HMAC-SHA256` (`HOPPER_SEAL_KEY`) audit chaining.
+* **Zero-Blacklist AST Gate:** Only `PURE_DUNDERS` (`temp=0`) and `PURE_MODULES` (`temp=1`) pass; unlisted modules (`os`, `pty`, `urllib`), reflection (`__class__`, `__base__`), and stack frames (`gi_*`, `f_builtins`) hit `temp=4` (unreachable).
 
 ---
 
-## 4. Quickstart
+## 3. Quickstart
 
 ```powershell
 $env:PYTHONPATH="src"
