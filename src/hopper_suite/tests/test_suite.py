@@ -1,3 +1,7 @@
+import pathlib, sys
+_SRC = str(pathlib.Path(__file__).resolve().parents[2])
+if _SRC not in sys.path:
+    sys.path.insert(0, _SRC)
 import hopper_suite.proxy as pipeline_proxy
 import unittest
 from hopper_suite.proxy import UnifiedHopperBandpass, AnchorDriftError, BoundaryLeakError, filter_request, DEFAULT_SPEC
@@ -64,13 +68,14 @@ class TestUnifiedPipeline(unittest.TestCase):
                 pipeline_proxy.AUDIT_PATH = old_ap
 
     def test_10_http_502_offline_upstream_resilience(self):
-        import json, os, tempfile, threading, urllib.error, urllib.request
+        import json, os, socket, tempfile, threading, urllib.error, urllib.request
         from http.server import ThreadingHTTPServer
         with tempfile.TemporaryDirectory() as td:
             ap = os.path.join(td, "audit.jsonl")
             old_ap, old_up = pipeline_proxy.AUDIT_PATH, pipeline_proxy.UPSTREAM_BASE
             pipeline_proxy.AUDIT_PATH = ap
-            pipeline_proxy.UPSTREAM_BASE = "http://127.0.0.1:1"
+            dead_s = socket.socket(); dead_s.bind(("127.0.0.1", 0)); dead_port = dead_s.getsockname()[1]; dead_s.close()
+            pipeline_proxy.UPSTREAM_BASE = f"http://127.0.0.1:{dead_port}"
             srv = ThreadingHTTPServer(("127.0.0.1", 0), pipeline_proxy.PipelineProxyHandler)
             port = srv.server_address[1]
             th = threading.Thread(target=srv.serve_forever, daemon=True)
