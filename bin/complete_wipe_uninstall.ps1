@@ -13,8 +13,7 @@ Unregister-ScheduledTask -TaskName "HopperBandpassProxy" -Confirm:$false -ErrorA
 Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "hopper_suite[\\/]+proxy\.py|pipeline_proxy\.py" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 
 $desktop = [Environment]::GetFolderPath("Desktop")
-$lnkPath = Join-Path $desktop "Start Secure AI.lnk"
-if (Test-Path $lnkPath) { Remove-Item $lnkPath -Force -ErrorAction SilentlyContinue }
+foreach ($lnkName in @("Start Secure AI.lnk", "Reset Secure AI.lnk", "Stop Secure AI.lnk")) { $lp = Join-Path $desktop $lnkName; if (Test-Path $lp) { Remove-Item $lp -Force -ErrorAction SilentlyContinue } }
 
 Get-ChildItem -Path $root -Recurse -Force -Include "audit.jsonl","*.log","__pycache__","*.egg-info" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "[OK] Stopped background service, removed Desktop shortcut, and purged all audit logs and caches." -ForegroundColor Green
