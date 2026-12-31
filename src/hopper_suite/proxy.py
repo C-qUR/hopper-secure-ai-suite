@@ -184,10 +184,10 @@ def _promote_inline_tool_json(parsed: Dict[str, Any]) -> bool:
     raw = str(msg.get("content", "")).strip()
     if raw.startswith("```"):
         raw = re.sub(r"^```(?:json|python)?\s*|\s*```\Z", "", raw, flags=re.S | re.I).strip()
-    if not (raw.startswith("{") and raw.endswith("}")):
+    if not raw.startswith("{"):
         return False
     try:
-        obj = json.loads(raw)
+        obj, _ = json.JSONDecoder().raw_decode(raw)
     except Exception:
         return False
     if isinstance(obj, dict) and isinstance(obj.get("name"), str) and "arguments" in obj:

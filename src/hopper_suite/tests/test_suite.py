@@ -277,5 +277,13 @@ class TestUnifiedPipeline(unittest.TestCase):
         self.assertEqual(parsed["message"]["content"], "")
         self.assertEqual(parsed["message"]["tool_calls"][0]["function"]["name"], "hopper-gate-run_hopper_gate")
 
+    def test_25_promotes_first_tool_from_concatenated_json_stream(self):
+        spam = '{"name": "hopper-gate-run_hopper_gate", "arguments": {}}{"name": "hopper-gate-write_hopper_file", "arguments": {"filename": "x.blood", "content": "bad"}}'
+        parsed = {"message": {"role": "assistant", "content": spam}}
+        pipeline_proxy.verify_post_tool_calls(parsed, UnifiedHopperBandpass(DEFAULT_SPEC), pipeline_proxy.load_mcp_policy())
+        self.assertEqual(parsed["message"]["content"], "")
+        self.assertEqual(len(parsed["message"]["tool_calls"]), 1)
+        self.assertEqual(parsed["message"]["tool_calls"][0]["function"]["name"], "hopper-gate-run_hopper_gate")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
