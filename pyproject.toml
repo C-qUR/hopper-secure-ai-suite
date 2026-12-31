@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hopper-secure-ai-suite"
+version = "0.4.1"
+description = "Unified 3-layer deterministic firewall, thermal bandpass filter, and reverse proxy for local AI."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "C-qUR" }]
+
+[project.scripts]
+hopper-proxy = "hopper_suite.proxy:serve"
+hopper-mcp = "hopper_suite.mcp_bridge:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
