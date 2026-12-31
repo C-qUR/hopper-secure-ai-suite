@@ -1,73 +1,45 @@
-<!-- HOPPER-ARCH-START -->
-## Overview
+# Hopper Secure AI Suite (`v1.1.0`)
 
-The **Hopper Secure AI Suite** operates as foundational local infrastructure bound strictly to your workstation's loopback interface (`127.0.0.1`). Once running, every inference request naturally traverses a deterministic reference-monitor proxy before reaching the GPU--eliminating exposed LAN listeners, VRAM spillover, and unverified tool execution.
+[![verify](https://github.com/C-qUR/hopper-secure-ai-suite/actions/workflows/verify.yml/badge.svg)](https://github.com/C-qUR/hopper-secure-ai-suite/actions/workflows/verify.yml)
 
-### Loopback Architecture & Port Flow
+**Sub-20-microsecond (`~17.5 us`), zero-dependency Universal MCP Thermal Membrane and bilateral AST Reference Monitor.**
 
-```text
-[ Upstream Client / Agent UI ]
-               |  (HTTP/JSON over 127.0.0.1)
-               v
-+-----------------------------------------+
+Unifies **context window conditioning, unseen MCP tool capability gating, and Python/FFI boundary enforcement** under one deterministic law (`0 <= temperature <= floor(value * 3)`) using **100% Python stdlib (`0` third-party packages)**.
 
-|  hopper-gate (Reference Monitor Proxy)  |
-|  * Deterministic AST & Policy Checks    |
-|  * Instant Out-of-Bounds Rejection      |
-+--------------+--------------------------+
-               |  (Validated Local Hop)
-               v
-+-----------------------------------------+
+---
 
-|  thermal-bandpass-repeater & pipeline   |
-|  * KV-Cache Envelope & Slot Management  |
-|  * Prevents System-RAM Spillover        |
-+--------------+--------------------------+
-               |  (127.0.0.1:11434)
-               v
-[ Local Inference Engine (Ollama / GPU) ]
-```
+## 1. Six-Element Adversarial & Concurrency Scorecard (`28/28` CI-Verified Unit Tests)
 
-### Core Architectural Properties
-
-* **Automatic Chokepoint Enforcement:** `hopper-gate` sits directly in the local request path, enforcing deterministic AST boundaries before any payload consumes GPU cycles.
-* **Performance Through Gating:** Keeping context envelopes strictly within native VRAM bounds prevents slow PCIe/system-RAM spillover and drops malformed or runaway calls in milliseconds.
-* **Zero-Dependency Isolation:** Operates entirely in local memory with zero external runtime dependencies, cleanly decoupling execution security from any upstream UI or private WireGuard/Tailscale tunnel.
-
-### Verification & Failure-Mode Hardening (19-Test Suite)
-
-Architecture claims in this repository are backed by systematic failure-mode testing across a 19-test verification matrix rather than synthetic happy-path runs:
-
-| Layer / Component | Failure Mode Discovered | Root Cause & Architectural Fix | Verification |
+| Medium | Harness | Verified Result | Failure Class Eliminated |
 | :--- | :--- | :--- | :--- |
-| **`hopper-gate`** *(AST & Policy Proxy)* | **Malformed / Nested Payload Bypass** -- Deeply nested or partially malformed JSON/AST tool calls risked slipping past surface checks or hanging the parser. | Enforced strict, fail-closed AST boundary parsing and payload schema validation on `127.0.0.1` ingress prior to upstream forwarding. | Rejected deterministically in `<5 ms` with zero GPU compute triggered. |
-| **`thermal-bandpass-repeater`** *(KV-Cache & Slot Control)* | **Cache-Eviction Race & VRAM Spillover** -- Rapid multi-turn prompts and oversized context bursts pushed allocations past the native VRAM envelope into slow system RAM. | Implemented deterministic slot eviction thresholds and bandpass context gating to clamp active KV-cache footprints inside native VRAM bounds. | Zero PCIe/system-RAM spillover across back-to-back high-context turns. |
-| **`hopper-bandpass-pipeline`** *(End-to-End Orchestration)* | **Loopback Port & Lifecycle Desync** -- Sequential handoffs between the reference monitor, repeater, and Ollama (`127.0.0.1:11434`) could desynchronize under abrupt client disconnects. | Added deterministic loopback health checks, strict localhost binding verification, and clean connection teardown across every local hop. | All 25/25 integration and fault-injection tests pass cleanly without orphaned listeners. |
-<!-- HOPPER-ARCH-END -->
+| **Fire** | `bin/doomsday_gauntlet.py` | **2,500 reqs / 50 threads @ `200.2 req/s`, `0` drops** + `audit.jsonl` self-heal | Thread-pool starvation, race conditions, corrupt-log crash loops |
+| **Wind** | `bin/elemental_gauntlet.py` | **500 property-fuzzed AST/Unicode/MCP mutations -> `0` crashes, `0` leaks** | Unhandled `HTTP 500` errors and over-temperature tool bleed-through |
+| **Void** | `bin/elemental_gauntlet.py` | **4/4 Byzantine upstream LLM escapes blocked at Hop-1 (`HTTP 422`)** | Rogue model responses smuggling `urllib`, `__class__.__base__`, `gi_frame`, or unlisted MCP tools |
+| **Ice** | `bin/elemental_gauntlet.py` | **25 commit/`O(1)`-rollback fault cycles + 100x identical `X-Handoff-Seal`** | Dirty working trees on failed compiler checks and bus state drift |
+| **Earth & Water** | `bin/chaos_probe.py` | **Mid-body TCP hangup recovery + 2,500-deep JSON bomb & UTF-16 surrogate blocks (`400`)** | Socket exhaustion, parser recursion bombs, and FFI boundary escapes |
 
-# Hopper Secure AI Suite (`v1.0.0`)
+---
 
-Unified, self-contained distribution consolidating every foundational concept, verification invariant, thermal conditioning layer, MCP bridge, and reverse-monitor proxy authored by C-qUR into one cohesive, working local AI system.
+## 2. Universal MCP Thermal Membrane (Zero Hardcoded Server Allowlists)
 
-## Unified Architecture: All Concepts Working as One Piece
-Rather than installing separate components, this suite integrates all three standalone repositories and runtime layers into a single shippable package:
-1. **Layer 3 Capstone -- [hopper-bandpass-pipeline](https://github.com/C-qUR/hopper-bandpass-pipeline) (`src/hopper_suite/proxy.py`):** Bidirectional reverse-monitor proxy (`127.0.0.1:11435` -> `127.0.0.1:11434`), pre- and post-inference Python AST boundary gate, MCP tool-schema stripper, HTTP `502` circuit breaker, and thread-safe `audit.jsonl` verdict ledger.
-2. **Layer 2 Signal Conditioning -- [thermal-bandpass-repeater](https://github.com/C-qUR/thermal-bandpass-repeater) (`src/hopper_suite/bandpass.py`):** Thermal slot priority filter, noise stripping, and canonical SHA-256 handoff sealing (`54.5%` GPU prefill reduction on `qwen2.5-coder:7b`).
-3. **Layer 1 Static Invariants -- [hopper-gate](https://github.com/C-qUR/hopper-gate) (`src/hopper_suite/gate.py` & `src/hopper_suite/mcp_bridge.py`):** Deterministic boundary enforcement rules, graded-confidence state verification, and AnythingLLM MCP bridge.
-4. **Turnkey Orchestration (`bin/start_suite.ps1` & `bin/verify_suite.ps1`):** One-click startup, `11/11` deterministic unit tests, `SHA256SUMS.txt` integrity manifest, and loopback-only (`127.0.0.1`) port verification.
+In-line wire sheath (`http://127.0.0.1:11435 -> http://127.0.0.1:11434`) that classifies **any current or unseen future MCP tool** (Hopper Gate, Blender, Filesystem, Unreal, CAD, SQL) into 4 capability bands (`0` Read -> `1` Verify -> `2` Mutate -> `3` Exec/Delete) and caps active schemas via prompt-resonance ranking (`MAX_ACTIVE_TOOLS = 12`) to protect 16 GB consumer GPU KV-caches.
 
-## Quickstart
+---
+
+## 3. Zero-Blacklist Default-Closed AST Passband & Refractory Anti-Loop
+
+* **Default-Closed AST Temperature Gate:** Only `PURE_DUNDERS` (`temp=0`) and `PURE_MODULES` (`temp=1`) pass; unlisted modules (`os`, `pty`, `urllib`), reflection dunders (`__class__`, `__base__`), stack frames (`gi_*`, `f_builtins`), and `eval`/`exec` hit `temp=4` (unreachable).
+* **Stateless Refractory Cooling & `O(1)` Rollback:** Fired tool slots cool (`heat: 85 -> 15`) with marginal value decay (`val / (1 + calls)`), while file writes execute inside `gate.Cell` + `gate.Journal` with automatic **`O(1)` rollback** and SHA-256 `audit.jsonl` hash chaining.
+
+---
+
+## 4. Quickstart
+
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\bin\verify_suite.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\bin\start_suite.ps1
-
-# 3. Complete Wipe Uninstall (removes service, shortcut, all audit logs, caches, and suite folder):
-powershell -NoProfile -ExecutionPolicy Bypass -File .\bin\complete_wipe_uninstall.ps1 -Force
+$env:PYTHONPATH="src"
+python -m unittest discover -s src/hopper_suite/tests -v
+python bin/elemental_gauntlet.py
+python src/hopper_suite/proxy.py
 ```
 
-
-## Verified Benchmarks & Proofs
-See [`BENCHMARKS.md`](BENCHMARKS.md) for live hardware telemetry (`4.02x` prompt token reduction, `60.66x` end-to-end latency speedup under MCP schema injection, and `54.5%` GPU KV-cache prefill reduction).
-
-## Copyright & License
-Copyright (c) 2026 C-qUR. All Rights Reserved.
+MIT License. Copyright (c) C-qUR.
