@@ -74,7 +74,7 @@ def handle(msg: Dict[str, Any]) -> Any:
             _, txt = gate()
         elif n == "read_hopper_files":
             parts = [f"=== {f.name} ===\n" + f.read_text(encoding="utf-8") for f in sorted(ROOT.iterdir()) if f.is_file() and (f.suffix == ".blood" or f.name == "INTERFACES.md")]
-            txt = "\n\n".join(parts)
+            txt = "\n\n".join(parts) if parts else "NO_FILES: No .blood or INTERFACES.md files in ROOT."
         elif n == "write_hopper_file":
             fn = Path(a.get("filename", "")).name
             txt = execute_gated_write(fn, str(a.get("content", "")), value=val)
