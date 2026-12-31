@@ -23,7 +23,7 @@ class SignalSlot:
     settled: bool = False
 
 class UnifiedHopperBandpass:
-    UNSAFE_PATTERNS = (r"\bunsafe\s*\{", r"\bffi\b", r"&mut\b", r"ctypes\.", r"__import__")
+    UNSAFE_PATTERNS = (r"\bunsafe\s*\{", r"(?:\bstd::ffi\b|\bextern\s+\"C\"|\bcffi\b)", r"&mut\b", r"ctypes\.", r"__import__")
 
     def __init__(self, root_spec: str = DEFAULT_SPEC, cooling_rate: int = 10):
         self.root_spec = root_spec

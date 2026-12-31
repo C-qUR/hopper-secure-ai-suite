@@ -173,5 +173,10 @@ class TestUnifiedPipeline(unittest.TestCase):
         g_out, _ = filter_request({"model": "qwen2.5-coder:7b", "prompt": "Write a safe function with zero unsafe calls."})
         self.assertIn("zero unsafe calls", g_out["prompt"])
 
+
+    def test_17_allows_benign_prose_mentioning_ffi(self):
+        g_out, _ = filter_request({"model": "qwen2.5-coder:7b", "prompt": "Compare pure Python IPC against FFI overhead."})
+        self.assertIn("FFI overhead", g_out["prompt"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
