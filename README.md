@@ -13,6 +13,9 @@ Rather than installing separate components, this suite integrates all three stan
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\bin\verify_suite.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\bin\start_suite.ps1
+
+# 3. Complete Wipe Uninstall (removes service, shortcut, all audit logs, caches, and suite folder):
+powershell -NoProfile -ExecutionPolicy Bypass -File .\bin\complete_wipe_uninstall.ps1 -Force
 ```
 
 
