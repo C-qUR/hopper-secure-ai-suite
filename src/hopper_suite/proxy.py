@@ -137,18 +137,38 @@ def filter_request(payload: Dict[str, Any], root_spec: str = DEFAULT_SPEC) -> Tu
     return out, headers
 
 MAX_PAYLOAD_BYTES = 1_048_576
+MAX_AUDIT_BYTES = 5_242_880
 GENESIS_HASH = "0" * 64
+_TAIL_CACHE: Dict[str, Tuple[int, str]] = {}
 
 def _tail_hash(path: str) -> str:
     if not os.path.exists(path):
+        _TAIL_CACHE[path] = (0, GENESIS_HASH)
         return GENESIS_HASH
-    last = GENESIS_HASH
-    with open(path, "r", encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if line:
-                last = json.loads(line).get("entry_hash", GENESIS_HASH)
-    return last
+    try:
+        sz = os.path.getsize(path)
+        if sz >= MAX_AUDIT_BYTES:
+            os.replace(path, f"{path}.{int(time.time())}.rot")
+            _TAIL_CACHE[path] = (0, GENESIS_HASH)
+            return GENESIS_HASH
+        cached = _TAIL_CACHE.get(path)
+        if cached and cached[0] == sz:
+            return cached[1]
+        last = GENESIS_HASH
+        with open(path, "r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if line:
+                    last = json.loads(line).get("entry_hash", GENESIS_HASH)
+        _TAIL_CACHE[path] = (sz, last)
+        return last
+    except Exception:
+        try:
+            os.replace(path, f"{path}.{int(time.time())}.corrupt")
+        except OSError:
+            pass
+        _TAIL_CACHE[path] = (0, GENESIS_HASH)
+        return GENESIS_HASH
 
 def verify_audit_chain(path: str = None) -> Tuple[bool, int, str]:
     target = path or AUDIT_PATH
@@ -193,6 +213,8 @@ def upstream_fetch(req: urllib.request.Request, timeout: int) -> Tuple[bytes, st
         raise UpstreamOfflineError(f"Upstream unreachable: {exc}") from exc
 
 class PipelineProxyHandler(BaseHTTPRequestHandler):
+    timeout = 15.0
+
     def log_message(self, fmt: str, *args: Any) -> None:
         return
 

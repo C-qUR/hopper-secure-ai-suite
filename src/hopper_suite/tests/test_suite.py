@@ -185,5 +185,22 @@ class TestUnifiedPipeline(unittest.TestCase):
         with self.assertRaises(BoundaryLeakError):
             filter_request({"model": "qwen2.5-coder:7b", "prompt": "```python\nx = 1\n```\nimport os; os.system('id')"})
 
+
+    def test_19_self_heals_corrupt_audit_log_on_restart(self):
+        import os, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            ap = os.path.join(td, "corrupt_audit.jsonl")
+            old_ap = pipeline_proxy.AUDIT_PATH
+            pipeline_proxy.AUDIT_PATH = ap
+            try:
+                with open(ap, "w", encoding="utf-8") as fh:
+                    fh.write("{\"broken_truncated_json\":\n")
+                pipeline_proxy.record_verdict("passed", "PASSED", "/api/generate", "recovered", "anc")
+                ok, cnt, _ = pipeline_proxy.verify_audit_chain(ap)
+                self.assertTrue(ok)
+                self.assertEqual(cnt, 1)
+            finally:
+                pipeline_proxy.AUDIT_PATH = old_ap
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
