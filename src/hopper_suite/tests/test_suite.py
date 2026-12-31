@@ -97,5 +97,13 @@ class TestUnifiedPipeline(unittest.TestCase):
         self.assertNotIn("tools", c_out)
         self.assertEqual(c_out["messages"][0]["content"], "hello")
 
+
+    def test_12_prunes_cold_chat_turns_and_preserves_anchor(self):
+        msgs = [{"role": "user", "content": "PINNED_GOAL: CODE_77"}] + [{"role": "user", "content": f"Sure! noisy filler turn {i}"} for i in range(1, 20)] + [{"role": "user", "content": "Recall code."}]
+        c_out, _ = filter_request({"model": "qwen2.5-coder:7b", "messages": msgs})
+        self.assertLess(len(c_out["messages"]), 8)
+        self.assertEqual(c_out["messages"][0]["content"], "PINNED_GOAL: CODE_77")
+        self.assertEqual(c_out["messages"][-1]["content"], "Recall code.")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

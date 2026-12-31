@@ -106,19 +106,25 @@ def filter_request(payload: Dict[str, Any], root_spec: str = DEFAULT_SPEC) -> Tu
         out = {**payload, "prompt": conditioned}
     elif "messages" in payload and isinstance(payload["messages"], list):
         active = ["root_inv"]
+        total_m = len(payload["messages"])
         for idx, msg in enumerate(payload["messages"]):
             role = str(msg.get("role", "user"))
             content = str(msg.get("content", ""))
             sid = f"msg_{idx}"
+            is_pinned = (role == "system") or (idx == 0) or (idx >= total_m - 2)
             if role == "system":
                 pipe.slots[sid] = SignalSlot(sid, content, 95, True)
+            elif is_pinned:
+                pipe.ingest(sid, content, heat=95, settled=True)
             else:
-                pipe.ingest(sid, content, heat=90, settled=True)
-            active.append(sid)
+                age = (total_m - 2) - idx
+                pipe.ingest(sid, content, heat=max(10, 82 - (age * 6)), settled=False)
+            if is_pinned:
+                active.append(sid)
         sealed = pipe.seal_bus(root_spec, active)
         bmap = {x["id"]: x["payload"] for x in sealed["bus"]}
         out = {k: v for k, v in payload.items() if k != "tools"}
-        out["messages"] = [{**m, "content": bmap.get(f"msg_{i}", str(m.get("content", "")))} for i, m in enumerate(payload["messages"])]
+        out["messages"] = [{**m, "content": bmap[f"msg_{i}"]} for i, m in enumerate(payload["messages"]) if f"msg_{i}" in bmap]
     else:
         sealed = pipe.seal_bus(root_spec, ["root_inv"])
         out = dict(payload)

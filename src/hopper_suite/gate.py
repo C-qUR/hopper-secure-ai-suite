@@ -1,3 +1,4 @@
+from __future__ import annotations
 ---"""
 Blood core -------- the phase-gated multi-engine cell (foundation scaffold).
 
@@ -17,7 +18,6 @@ foundation the real blood code will be mounted onto, so value-gate testing
 (roadmap step 5) can begin safely today.
 """
 
-from __future__ import annotations
 
 import copy
 import hashlib
