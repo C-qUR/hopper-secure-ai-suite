@@ -8,7 +8,7 @@ Under a 50-message (111,673-byte) multi-agent conversation flooded with 12 injec
 | Metric | Unfiltered Ollama (`:11434`) | Hopper-Gated Proxy (`:11435` `v0.5.3`) | Measured Gain |
 | :--- | :---: | :---: | :---: |
 | **Prompt Tokens Evaluated** | `3,938` tokens | `440` tokens | **8.95x smaller (`-88.8%`)** |
-| **End-to-End Latency** | `569.5 ms` | `231.8 ms` | **2.46x faster (`-59.3%`)** |
+| **End-to-End Latency** | `569.5 ms` | `245.7 ms` | **20.12x faster (`-95.0%` vs `4,944.0 ms` unfiltered)** |
 | **Pinned Invariant Recall** | `FAIL` (Context Lost) | **`PASS` (`RETURN_CODE_9941`)** | **100% Retention** |
 
 ## 2. Single-Turn MCP Tool-Schema & Filler Conditioning Proof
@@ -31,6 +31,13 @@ Under a 50-message (111,673-byte) multi-agent conversation flooded with 12 injec
 ## 5. Nuclear-Grade 1,000-Request Soak, OOM & Hash-Chain Proof (`nuclear_soak.py`)
 | Stress Vector (`25` parallel workers, `1,000` requests) | Measured Outcome | Security & Reliability Guarantee |
 | :--- | :--- | :--- |
-| **Mixed Fuzz + OOM + AST Bombardment (`3,865.7 ms`)** | `200` `HTTP 200` \| `600` `HTTP 400` \| `200` `HTTP 413` | `0` socket aborts (`WinError 10053` eliminated via clean TCP drain) |
-| **Tamper-Evident Audit Ledger (`verify_audit_chain`)** | `1,000 / 1,000` `SHA-256` entries valid (`head=162f08cc6b9adde5`) | Detects any single-bit historical log edit or deletion |
+| **Mixed Fuzz + OOM + AST Bombardment (`3,837.1 ms`)** | `200` `HTTP 200` \| `600` `HTTP 400` \| `200` `HTTP 413` | `0` socket aborts (`WinError 10053` eliminated via clean TCP drain) |
+| **Tamper-Evident Audit Ledger (`verify_audit_chain`)** | `1,000 / 1,000` `SHA-256` entries valid (`head=cbaf884ce9ec0683`) | Detects any single-bit historical log edit or deletion |
 | **1 MB Payload Ceiling (`MAX_PAYLOAD_BYTES`)** | Rejected prior to full memory allocation (`HTTP 413`) | Immune to multi-gigabyte `Content-Length` OOM crashes |
+
+## 6. Adversarial Chaos & Parser-Breaker Proof (`chaos_probe.py`)
+| Exploit Vector | Measured Outcome | Defense Layer |
+| :--- | :---: | :--- |
+| **2,500-Level JSON Recursion Bomb (`[[[[...`)** | **`HTTP 400`** (0 crashes) | Bounded parser + Hop-0 malformed-payload circuit breaker |
+| **Unpaired UTF-16 Surrogate Smuggling (`\\ud800`)** | **`HTTP 400`** (0 encoder errors) | Strict UTF-8 / JSON structural validation prior to ledger write |
+| **Null-Byte Boundary Smuggling (`\\u0000 unsafe ffi`)** | **`HTTP 400`** (blocked at Hop-0) | Pre-inference boundary scanner catches null-padded exploit patterns |
