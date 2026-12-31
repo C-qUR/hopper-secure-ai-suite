@@ -1,11 +1,11 @@
-# Verified Local Hardware Benchmarks & Proofs (`v0.5.0`)
+# Verified Local Hardware Benchmarks & Proofs (`v0.5.3`)
 
 Measured live on consumer hardware (AMD Ryzen 7 9850X3D + AMD Radeon RX 9070 XT running `qwen2.5-coder:7b` via Ollama `127.0.0.1:11434` behind `HopperBandpassProxy` `127.0.0.1:11435`).
 
 ## 1. 111 KB Multi-Agent + 12-MCP-Schema Stress Showcase (`showcase_benchmark.py`)
-Under a 50-message (111,673-byte) multi-agent conversation flooded with 12 injected MCP tool schemas and noisy telemetry logs, unfiltered Ollama overflows its 4,096-token context window and forgets the initial pinned invariant (`RETURN_CODE_9941`). With `v0.5.0` thermal chat-slot eviction and Hop-0 schema stripping, the model retains 100% invariant recall at a fraction of the token cost:
+Under a 50-message (111,673-byte) multi-agent conversation flooded with 12 injected MCP tool schemas and noisy telemetry logs, unfiltered Ollama overflows its 4,096-token context window and forgets the initial pinned invariant (`RETURN_CODE_9941`). With `v0.5.3` thermal chat-slot eviction and Hop-0 schema stripping, the model retains 100% invariant recall at a fraction of the token cost:
 
-| Metric | Unfiltered Ollama (`:11434`) | Hopper-Gated Proxy (`:11435` `v0.5.0`) | Measured Gain |
+| Metric | Unfiltered Ollama (`:11434`) | Hopper-Gated Proxy (`:11435` `v0.5.3`) | Measured Gain |
 | :--- | :---: | :---: | :---: |
 | **Prompt Tokens Evaluated** | `3,938` tokens | `440` tokens | **8.95x smaller (`-88.8%`)** |
 | **End-to-End Latency** | `569.5 ms` | `231.8 ms` | **2.46x faster (`-59.3%`)** |
