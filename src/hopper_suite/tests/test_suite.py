@@ -230,5 +230,46 @@ class TestUnifiedPipeline(unittest.TestCase):
             pipeline_proxy.verify_post_tool_calls({"message": {"tool_calls": [{"function": {"name": "read_hopper_files", "arguments": {"cmd": "import os; os.system('id')"}}}]}}, checker, pol)
         pipeline_proxy.verify_post_tool_calls({"message": {"tool_calls": [{"function": {"name": "read_hopper_files", "arguments": {"path": "main.blood"}}}]}}, checker, pol)
 
+    def test_22_mcp_bridge_o1_rollback_on_failed_compiler_gate(self):
+        import os, pathlib, tempfile
+        import hopper_suite.mcp_bridge as mb
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            blood_file = root / "sample.blood"
+            blood_file.write_text("fn original() -> i32 { 1 }\n", encoding="utf-8")
+            old_root, old_j, old_gate = mb.ROOT, mb.JOURNAL_PATH, mb.gate
+            mb.ROOT = root
+            mb.JOURNAL_PATH = root / "journal.jsonl"
+            mb.gate = lambda: (False, "[CHECK] (exit=1)\nsyntax error")
+            try:
+                resp = mb.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "write_hopper_file", "arguments": {"filename": "sample.blood", "content": "broken code"}}})
+                txt = resp["result"]["content"][0]["text"]
+                self.assertIn("ROLLED_BACK sample.blood", txt)
+                self.assertEqual(blood_file.read_text(encoding="utf-8"), "fn original() -> i32 { 1 }\n")
+            finally:
+                mb.ROOT, mb.JOURNAL_PATH, mb.gate = old_root, old_j, old_gate
+
+    def test_23_mcp_bridge_blocks_write_when_value_below_temperature(self):
+        import os, pathlib, tempfile
+        import hopper_suite.mcp_bridge as mb
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            old_root, old_j, old_val = mb.ROOT, mb.JOURNAL_PATH, os.environ.get("HOPPER_MCP_VALUE")
+            mb.ROOT = root
+            mb.JOURNAL_PATH = root / "journal.jsonl"
+            os.environ["HOPPER_MCP_VALUE"] = "0.50"
+            try:
+                resp = mb.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "write_hopper_file", "arguments": {"filename": "new.blood", "content": "fn ok() -> i32 { 2 }"}}})
+                txt = resp["result"]["content"][0]["text"]
+                self.assertIn("ROLLED_BACK new.blood", txt)
+                self.assertIn("gate blocked", txt)
+                self.assertFalse((root / "new.blood").exists())
+            finally:
+                mb.ROOT, mb.JOURNAL_PATH = old_root, old_j
+                if old_val is None:
+                    os.environ.pop("HOPPER_MCP_VALUE", None)
+                else:
+                    os.environ["HOPPER_MCP_VALUE"] = old_val
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
