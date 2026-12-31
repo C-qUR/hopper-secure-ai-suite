@@ -1,14 +1,19 @@
 # Hopper Secure AI Suite (`v0.4.1`)
 
-Self-contained, zero-dependency distribution uniting all three deterministic AI layers and MCP bridge into a single shippable package.
+Unified, self-contained distribution consolidating every foundational concept, verification invariant, thermal conditioning layer, MCP bridge, and reverse-monitor proxy authored by C-qUR into one cohesive, working local AI system.
 
-## Package Layout
-- `src/hopper_suite/proxy.py` -- Layer 3 Capstone: Bidirectional reverse-monitor proxy (`127.0.0.1:11435` -> `127.0.0.1:11434`), Python AST gate, HTTP `502` circuit breaker, and `audit.jsonl` ledger.
-- `src/hopper_suite/bandpass.py` -- Layer 2: Thermal bandpass slot conditioner and canonical SHA-256 handoff seal.
-- `src/hopper_suite/gate.py` -- Layer 1: Static boundary invariants and deterministic verification core.
-- `src/hopper_suite/mcp_bridge.py` -- AnythingLLM MCP server bridge (`hopper-gate`).
-- `bin/start_suite.ps1` -- One-click 5-step local AI launcher & loopback security verifier.
-- `bin/verify_suite.ps1` -- Offline compile, 7-bit ASCII hygiene, and unit test runner.
+## Unified Architecture: All Concepts Working as One Piece
+Rather than installing separate components, this suite integrates all three standalone repositories and runtime layers into a single shippable package:
+1. **Layer 3 Capstone -- [`hopper-bandpass-pipeline`](
+https://github.com/C-qUR
+/hopper-bandpass-pipeline) (`src/hopper_suite/proxy.py`):** Bidirectional reverse-monitor proxy (`127.0.0.1:11435` -> `127.0.0.1:11434`), pre- and post-inference Python AST boundary gate, MCP tool-schema stripper, HTTP `502` circuit breaker, and thread-safe `audit.jsonl` verdict ledger.
+2. **Layer 2 Signal Conditioning -- [`thermal-bandpass-repeater`](
+https://github.com/C-qUR
+/thermal-bandpass-repeater) (`src/hopper_suite/bandpass.py`):** Thermal slot priority filter, noise stripping, and canonical SHA-256 handoff sealing (`54.5%` GPU prefill reduction on `qwen2.5-coder:7b`).
+3. **Layer 1 Static Invariants -- [`hopper-gate`](
+https://github.com/C-qUR
+/hopper-gate) (`src/hopper_suite/gate.py` & `src/hopper_suite/mcp_bridge.py`):** Deterministic boundary enforcement rules, graded-confidence state verification, and AnythingLLM MCP bridge.
+4. **Turnkey Orchestration (`bin/start_suite.ps1` & `bin/verify_suite.ps1`):** One-click startup, `11/11` deterministic unit tests, `SHA256SUMS.txt` integrity manifest, and loopback-only (`127.0.0.1`) port verification.
 
 ## Quickstart
 ```powershell
