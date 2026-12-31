@@ -285,5 +285,21 @@ class TestUnifiedPipeline(unittest.TestCase):
         self.assertEqual(len(parsed["message"]["tool_calls"]), 1)
         self.assertEqual(parsed["message"]["tool_calls"][0]["function"]["name"], "hopper-gate-run_hopper_gate")
 
+    def test_26_thermal_refractory_cools_used_tool_while_keeping_uncalled_tools_hot(self):
+        tools = [
+            {"type": "function", "function": {"name": "hopper-gate-read_hopper_files", "description": "Read files"}},
+            {"type": "function", "function": {"name": "hopper-gate-run_hopper_gate", "description": "Run gate"}},
+        ]
+        msgs_turn1 = [{"role": "user", "content": "Read and run gate"}]
+        out1, _ = filter_request({"model": "qwen2.5-coder:7b", "messages": msgs_turn1, "tools": tools}, tool_val=0.80)
+        self.assertEqual([t["function"]["name"] for t in out1["tools"]], ["hopper-gate-read_hopper_files", "hopper-gate-run_hopper_gate"])
+
+        msgs_turn2 = msgs_turn1 + [
+            {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "hopper-gate-read_hopper_files", "arguments": {}}}]},
+            {"role": "tool", "content": "=== INTERFACES.md ==="},
+        ]
+        out2, _ = filter_request({"model": "qwen2.5-coder:7b", "messages": msgs_turn2, "tools": tools}, tool_val=0.80)
+        self.assertEqual([t["function"]["name"] for t in out2["tools"]], ["hopper-gate-run_hopper_gate"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

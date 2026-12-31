@@ -127,27 +127,45 @@ def _resolve_policy_rule(name: str, policy: Dict[str, Dict[str, Any]]) -> Any:
                 return policy[base]
     return None
 
-def tool_justified(name: str, policy: Dict[str, Dict[str, Any]], override_val: float = None) -> bool:
+def _turn_tool_counts(messages: List[Dict[str, Any]]) -> Dict[str, int]:
+    counts: Dict[str, int] = {}
+    last_user = -1
+    for i, m in enumerate(messages):
+        if str(m.get("role", "")) == "user":
+            last_user = i
+    for m in messages[last_user + 1:]:
+        if str(m.get("role", "")) == "assistant" and isinstance(m.get("tool_calls"), list):
+            for tc in m["tool_calls"]:
+                fn = tc.get("function") if isinstance(tc, dict) and isinstance(tc.get("function"), dict) else (tc if isinstance(tc, dict) else {})
+                tname = str(fn.get("name", "")).strip()
+                if tname:
+                    counts[tname] = counts.get(tname, 0) + 1
+    return counts
+
+def tool_justified(name: str, policy: Dict[str, Dict[str, Any]], override_val: float = None, prior_calls: int = 0) -> bool:
     rule = _resolve_policy_rule(name, policy)
     if not isinstance(rule, dict):
         return False
     temp = int(rule.get("temp", MAX_TOOL_TEMPERATURE))
-    val = float(rule.get("value", 0.0) if override_val is None else override_val)
-    return 0.0 <= val <= 1.0 and 0 <= temp <= int(val * MAX_TOOL_TEMPERATURE)
+    base_val = float(rule.get("value", 0.0) if override_val is None else override_val)
+    eff_val = base_val / (1.0 + max(0, prior_calls))
+    return 0.0 <= eff_val <= 1.0 and 0 <= temp <= int(eff_val * MAX_TOOL_TEMPERATURE)
 
-def condition_mcp_tools(tools: Any, pipe: UnifiedHopperBandpass, policy: Dict[str, Dict[str, Any]], active: List[str], tool_val: float = None) -> List[Dict[str, Any]]:
+def condition_mcp_tools(tools: Any, pipe: UnifiedHopperBandpass, policy: Dict[str, Dict[str, Any]], active: List[str], tool_val: float = None, turn_counts: Dict[str, int] = None) -> List[Dict[str, Any]]:
     if not isinstance(tools, list):
         return []
+    counts = turn_counts or {}
     approved: List[Dict[str, Any]] = []
     for item in tools:
         if not isinstance(item, dict):
             continue
         fn = item.get("function") if isinstance(item.get("function"), dict) else item
         name = str(fn.get("name", "")).strip()
-        if not name or not tool_justified(name, policy, override_val=tool_val):
+        prior = counts.get(name, 0)
+        if not name or not tool_justified(name, policy, override_val=tool_val, prior_calls=prior):
             continue
-        raw_desc = str(fn.get("description", ""))
         pipe.check_boundaries(name)
+        raw_desc = str(fn.get("description", ""))
         pipe.check_boundaries(raw_desc)
         clean_desc = pipe.strip_noise(raw_desc)[:160]
         params = fn.get("parameters") if isinstance(fn.get("parameters"), dict) else {"type": "object", "properties": {}}
@@ -155,9 +173,11 @@ def condition_mcp_tools(tools: Any, pipe: UnifiedHopperBandpass, policy: Dict[st
         compact_fn = {"name": name, "description": clean_desc, "parameters": params}
         compact_entry = {"type": "function", "function": compact_fn} if "function" in item else compact_fn
         sid = f"tool_{name}"
-        pipe.ingest(sid, json.dumps(compact_fn, sort_keys=True, separators=(",", ":")), heat=85, settled=True)
-        active.append(sid)
-        approved.append(compact_entry)
+        slot_heat = max(0, 85 - (prior * 70))
+        pipe.ingest(sid, json.dumps(compact_fn, sort_keys=True, separators=(",", ":")), heat=slot_heat, settled=False)
+        if slot_heat >= 85:
+            active.append(sid)
+            approved.append(compact_entry)
     return approved
 
 def _check_arg_leaves(val: Any, checker: UnifiedHopperBandpass) -> None:
@@ -225,7 +245,8 @@ def filter_request(payload: Dict[str, Any], root_spec: str = DEFAULT_SPEC, tool_
         out = {**payload, "prompt": conditioned}
     elif "messages" in payload and isinstance(payload["messages"], list):
         active = ["root_inv"]
-        approved_tools = condition_mcp_tools(payload.get("tools"), pipe, policy, active, tool_val=tool_val)
+        turn_counts = _turn_tool_counts(payload["messages"])
+        approved_tools = condition_mcp_tools(payload.get("tools"), pipe, policy, active, tool_val=tool_val, turn_counts=turn_counts)
         total_m = len(payload["messages"])
         for idx, msg in enumerate(payload["messages"]):
             role = str(msg.get("role", "user"))
@@ -249,8 +270,7 @@ def filter_request(payload: Dict[str, Any], root_spec: str = DEFAULT_SPEC, tool_
         sealed = pipe.seal_bus(root_spec, active)
         bmap = {x["id"]: x["payload"] for x in sealed["bus"]}
         out = {k: v for k, v in payload.items() if k != "tools"}
-        has_tool_reply = bool(payload["messages"]) and str(payload["messages"][-1].get("role", "")) == "tool"
-        if approved_tools and not has_tool_reply:
+        if approved_tools:
             out["tools"] = approved_tools
         out["messages"] = [{**m, "content": bmap[f"msg_{i}"]} for i, m in enumerate(payload["messages"]) if f"msg_{i}" in bmap]
     else:
