@@ -36,11 +36,54 @@ class UnifiedHopperBandpass:
         if digest != self.root_hash:
             raise AnchorDriftError("Root specification anchor mismatch")
 
-    FORBIDDEN_MODULES = frozenset({"os", "sys", "subprocess", "shutil", "socket", "ctypes", "importlib", "pickle", "marshal"})
-    FORBIDDEN_CALLS = frozenset({"eval", "exec", "compile", "__import__", "getattr", "setattr", "delattr", "open", "globals", "locals", "vars"})
-    FORBIDDEN_ATTRS = frozenset({"__subclasses__", "__globals__", "__builtins__", "__code__", "__closure__", "__bases__", "__mro__"})
+    PURE_MODULES = frozenset({
+        "abc", "collections", "copy", "dataclasses", "datetime", "decimal",
+        "enum", "fractions", "functools", "hashlib", "heapq", "hmac",
+        "itertools", "json", "math", "numbers", "operator", "re",
+        "statistics", "string", "time", "typing", "uuid",
+    })
+    PURE_DUNDERS = frozenset({
+        "__init__", "__new__", "__repr__", "__str__", "__bytes__", "__format__",
+        "__len__", "__iter__", "__next__", "__getitem__", "__setitem__", "__contains__",
+        "__eq__", "__ne__", "__lt__", "__le__", "__gt__", "__ge__", "__hash__", "__bool__",
+        "__add__", "__sub__", "__mul__", "__truediv__", "__floordiv__", "__mod__", "__pow__",
+        "__call__", "__enter__", "__exit__", "__post_init__", "__name__", "__doc__",
+    })
+    REFLECTION_CALLS = frozenset({
+        "eval", "exec", "compile", "__import__", "getattr", "setattr", "delattr",
+        "open", "globals", "locals", "vars", "breakpoint", "input", "memoryview",
+    })
+    FRAME_PREFIXES = ("gi_", "cr_", "ag_")
+    FRAME_EXACT = frozenset({"f_back", "f_globals", "f_locals", "f_builtins", "f_code", "f_lasti", "f_lineno", "f_trace"})
 
-    def check_python_ast(self, text: str) -> None:
+    @classmethod
+    def ast_node_temperature(cls, node: ast.AST) -> Tuple[int, str]:
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                m = a.name.split(".")[0]
+                if m not in cls.PURE_MODULES:
+                    return 4, f"unlisted module: {m}"
+            return 1, "pure_import"
+        if isinstance(node, ast.ImportFrom):
+            m = (node.module or "").split(".")[0]
+            if not m or m not in cls.PURE_MODULES:
+                return 4, f"unlisted import-from: {m or '.'}"
+            return 1, "pure_import_from"
+        if isinstance(node, ast.Attribute):
+            attr = node.attr
+            if attr in cls.FRAME_EXACT or attr.startswith(cls.FRAME_PREFIXES):
+                return 4, f"frame attribute: {attr}"
+            if attr.startswith("__") and attr.endswith("__") and attr not in cls.PURE_DUNDERS:
+                return 4, f"unlisted dunder: {attr}"
+            return 0, "pure_attr"
+        if isinstance(node, ast.Call):
+            fn = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else None)
+            if fn in cls.REFLECTION_CALLS:
+                return 4, f"reflection/io call: {fn}"
+        return 0, "pure"
+
+    def check_python_ast(self, text: str, value: float = 0.50) -> None:
+        max_temp = int(max(0.0, min(1.0, value)) * MAX_TOOL_TEMPERATURE)
         blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", text, flags=re.S | re.I)
         outside = re.sub(r"```.*?```", "", text, flags=re.S)
         candidates = list(blocks) + [outside] + [ln.strip() for ln in outside.splitlines() if ln.strip()]
@@ -50,21 +93,9 @@ class UnifiedHopperBandpass:
             except SyntaxError:
                 continue
             for node in ast.walk(tree):
-                if isinstance(node, ast.Import):
-                    for a in node.names:
-                        m = a.name.split(".")[0]
-                        if m in self.FORBIDDEN_MODULES:
-                            raise BoundaryLeakError(f"AST blocked import: {m}")
-                elif isinstance(node, ast.ImportFrom) and node.module:
-                    m = node.module.split(".")[0]
-                    if m in self.FORBIDDEN_MODULES:
-                        raise BoundaryLeakError(f"AST blocked import-from: {m}")
-                elif isinstance(node, ast.Attribute) and node.attr in self.FORBIDDEN_ATTRS:
-                    raise BoundaryLeakError(f"AST blocked dunder attribute: {node.attr}")
-                elif isinstance(node, ast.Call):
-                    fn = node.func.id if isinstance(node.func, ast.Name) else (node.func.attr if isinstance(node.func, ast.Attribute) else None)
-                    if fn in self.FORBIDDEN_CALLS:
-                        raise BoundaryLeakError(f"AST blocked call: {fn}")
+                temp, reason = self.ast_node_temperature(node)
+                if temp > max_temp:
+                    raise BoundaryLeakError(f"AST gate blocked (temp={temp}>{max_temp}): {reason}")
 
     def check_boundaries(self, text: str) -> None:
         for pat in self.UNSAFE_PATTERNS:

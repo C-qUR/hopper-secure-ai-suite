@@ -301,5 +301,14 @@ class TestUnifiedPipeline(unittest.TestCase):
         out2, _ = filter_request({"model": "qwen2.5-coder:7b", "messages": msgs_turn2, "tools": tools}, tool_val=0.80)
         self.assertEqual([t["function"]["name"] for t in out2["tools"]], ["hopper-gate-run_hopper_gate"])
 
+    def test_27_default_closed_ast_temperature_gate(self):
+        bp = UnifiedHopperBandpass(DEFAULT_SPEC)
+        for bad in ["import pty", "import urllib.request", "x = ().__class__.__base__", "g = (x for x in ()); g.gi_frame.f_builtins", "breakpoint()"]:
+            with self.assertRaises(BoundaryLeakError):
+                bp.check_boundaries(bad)
+        with self.assertRaises(BoundaryLeakError):
+            bp.check_python_ast("import math", value=0.20)
+        bp.check_python_ast("import math\nclass B:\n    def __init__(self, v): self.v = v\n    def __len__(self): return 1", value=0.50)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
