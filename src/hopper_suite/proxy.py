@@ -249,7 +249,8 @@ def filter_request(payload: Dict[str, Any], root_spec: str = DEFAULT_SPEC, tool_
         sealed = pipe.seal_bus(root_spec, active)
         bmap = {x["id"]: x["payload"] for x in sealed["bus"]}
         out = {k: v for k, v in payload.items() if k != "tools"}
-        if approved_tools:
+        has_tool_reply = bool(payload["messages"]) and str(payload["messages"][-1].get("role", "")) == "tool"
+        if approved_tools and not has_tool_reply:
             out["tools"] = approved_tools
         out["messages"] = [{**m, "content": bmap[f"msg_{i}"]} for i, m in enumerate(payload["messages"]) if f"msg_{i}" in bmap]
     else:
