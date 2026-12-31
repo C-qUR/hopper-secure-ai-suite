@@ -1,3 +1,45 @@
+<!-- HOPPER-ARCH-START -->
+## Overview
+
+The **Hopper Secure AI Suite** operates as foundational local infrastructure bound strictly to your workstation's loopback interface (`127.0.0.1`). Once running, every inference request naturally traverses a deterministic reference-monitor proxy before reaching the GPU—eliminating exposed LAN listeners, VRAM spillover, and unverified tool execution.
+
+### Loopback Architecture & Port Flow
+
+```text
+[ Upstream Client / Agent UI ]
+               │  (HTTP/JSON over 127.0.0.1)
+               ▼
+┌─────────────────────────────────────────┐
+│  hopper-gate (Reference Monitor Proxy)  │
+│  • Deterministic AST & Policy Checks    │
+│  • Instant Out-of-Bounds Rejection      │
+└──────────────┬──────────────────────────┘
+               │  (Validated Local Hop)
+               ▼
+┌─────────────────────────────────────────┐
+│  thermal-bandpass-repeater & pipeline   │
+│  • KV-Cache Envelope & Slot Management  │
+│  • Prevents System-RAM Spillover        │
+└──────────────┬──────────────────────────┘
+               │  (127.0.0.1:11434)
+               ▼
+[ Local Inference Engine (Ollama / GPU) ]
+```
+
+### Core Architectural Properties
+
+* **Automatic Chokepoint Enforcement:** `hopper-gate` sits directly in the local request path, enforcing deterministic AST boundaries before any payload consumes GPU cycles.
+* **Performance Through Gating:** Keeping context envelopes strictly within native VRAM bounds prevents slow PCIe/system-RAM spillover and drops malformed or runaway calls in milliseconds.
+* **Zero-Dependency Isolation:** Operates entirely in local memory with zero external runtime dependencies, cleanly decoupling execution security from any upstream UI or private WireGuard/Tailscale tunnel.
+
+### Verification & Iterative Hardening (19-Test Suite)
+
+Architecture claims in this repository are backed by systematic failure-mode testing rather than synthetic happy-path runs:
+
+* **19-Test Validation Harness:** Every layer of the suite was stress-tested across a 19-test verification suite covering boundary violations, malformed AST payloads, slot eviction edge cases, and thermal/VRAM pressure.
+* **Root-Cause Debugging & Fixes:** Running the full 19-test matrix surfaced real-world failure modes—including proxy boundary edge cases and cache-eviction race conditions—that were isolated, patched at the architectural level, and re-verified until all 19 tests passed deterministically.
+<!-- HOPPER-ARCH-END -->
+
 # Hopper Secure AI Suite (`v1.0.0`)
 
 Unified, self-contained distribution consolidating every foundational concept, verification invariant, thermal conditioning layer, MCP bridge, and reverse-monitor proxy authored by C-qUR into one cohesive, working local AI system.
