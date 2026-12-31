@@ -1,5 +1,5 @@
-﻿"""
-Blood core â€” the phase-gated multi-engine cell (foundation scaffold).
+---"""
+Blood core -------- the phase-gated multi-engine cell (foundation scaffold).
 
 Reconstructed strictly from the architecture paragraph in this repo's README.md:
 
@@ -11,7 +11,7 @@ Reconstructed strictly from the architecture paragraph in this repo's README.md:
 
 Pure software: no hardware, driver, firmware, network, or LLM surface.
 
-STATUS â€” SCAFFOLD, NOT RECOVERED CODE. The original Blood framework source is
+STATUS -------- SCAFFOLD, NOT RECOVERED CODE. The original Blood framework source is
 not on this machine (SESSION-AUDIT.md section 6). This module is the software
 foundation the real blood code will be mounted onto, so value-gate testing
 (roadmap step 5) can begin safely today.
@@ -43,8 +43,8 @@ class HandoffError(RuntimeError):
 class Phase:
     """One scripted phase of a cell run."""
     name: str
-    value: float          # 0.0 .. 1.0 â€” what this phase is worth
-    temperature: int      # 0 .. MAX_TEMPERATURE â€” how hot/risky it runs
+    value: float          # 0.0 .. 1.0 -------- what this phase is worth
+    temperature: int      # 0 .. MAX_TEMPERATURE -------- how hot/risky it runs
     run: Callable[[], Any]
 
     def max_allowed_temperature(self) -> int:
@@ -130,13 +130,13 @@ class Cell:
     Scripted runner for one multi-engine cell.
 
     For each phase, in order:
-      1. gate    â€” block if temperature exceeds what value justifies
-      2. journal â€” snapshot live state BEFORE execution (deep copy)
-      3. execute â€” run the phase callable
-      4. handoff â€” seal + verify state at the boundary before the next phase
+      1. gate    -------- block if temperature exceeds what value justifies
+      2. journal -------- snapshot live state BEFORE execution (deep copy)
+      3. execute -------- run the phase callable
+      4. handoff -------- seal + verify state at the boundary before the next phase
 
     On any failure: roll back to the pre-phase snapshot (O(1) re-point) and
-    stop. After a failure the journal is the authority on state â€” callers
+    stop. After a failure the journal is the authority on state -------- callers
     should re-read cell.state rather than trusting their original reference.
     """
 
