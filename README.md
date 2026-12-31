@@ -1,4 +1,4 @@
-# Hopper Secure AI Suite (`v0.5.3`)
+# Hopper Secure AI Suite (`v1.0.0`)
 
 Unified, self-contained distribution consolidating every foundational concept, verification invariant, thermal conditioning layer, MCP bridge, and reverse-monitor proxy authored by C-qUR into one cohesive, working local AI system.
 

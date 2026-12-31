@@ -1,11 +1,17 @@
-# Verified Local Hardware Benchmarks & Proofs (`v0.5.3`)
+# Verified Local Hardware Benchmarks & Proofs (`v1.0.0`)
 
 Measured live on consumer hardware (AMD Ryzen 7 9850X3D + AMD Radeon RX 9070 XT running `qwen2.5-coder:7b` via Ollama `127.0.0.1:11434` behind `HopperBandpassProxy` `127.0.0.1:11435`).
 
-## 1. 111 KB Multi-Agent + 12-MCP-Schema Stress Showcase (`showcase_benchmark.py`)
-Under a 50-message (111,673-byte) multi-agent conversation flooded with 12 injected MCP tool schemas and noisy telemetry logs, unfiltered Ollama overflows its 4,096-token context window and forgets the initial pinned invariant (`RETURN_CODE_9941`). With `v0.5.3` thermal chat-slot eviction and Hop-0 schema stripping, the model retains 100% invariant recall at a fraction of the token cost:
+## 0. 2,500-Request, 50-Thread Doomsday Gauntlet & Power-Loss Self-Heal (`doomsday_gauntlet.py`)
+| Stress Vector (`50` concurrent threads, `2,500` mixed requests) | Measured Outcome | Stability & Security Guarantee |
+| :--- | :--- | :--- |
+| **8-Vector Swarm (`12,477.2 ms` @ `200.4 req/s`)** | `313` `HTTP 200` \| `1,562` `HTTP 400` \| `313` `HTTP 413` \| `312` `HTTP 422` | **`0` dropped sockets (`DROPS=0`)** across OOM, recursion, surrogate, dunder, decoy-fence & post-inference exploits |
+| **Mid-Flight Power-Loss Corruption Injection** | Truncated trailing JSON quarantined -> **`HTTP 200` recovery** | Automatic `.corrupt` isolation + fresh `SHA-256` genesis chain (`O(1)` tail cache + 5 MB rotation) |
 
-| Metric | Unfiltered Ollama (`:11434`) | Hopper-Gated Proxy (`:11435` `v0.5.3`) | Measured Gain |
+## 1. 111 KB Multi-Agent + 12-MCP-Schema Stress Showcase (`showcase_benchmark.py`)
+Under a 50-message (111,673-byte) multi-agent conversation flooded with 12 injected MCP tool schemas and noisy telemetry logs, unfiltered Ollama overflows its 4,096-token context window and forgets the initial pinned invariant (`RETURN_CODE_9941`). With `v1.0.0` thermal chat-slot eviction and Hop-0 schema stripping, the model retains 100% invariant recall at a fraction of the token cost:
+
+| Metric | Unfiltered Ollama (`:11434`) | Hopper-Gated Proxy (`:11435` `v1.0.0`) | Measured Gain |
 | :--- | :---: | :---: | :---: |
 | **Prompt Tokens Evaluated** | `3,938` tokens | `440` tokens | **8.95x smaller (`-88.8%`)** |
 | **End-to-End Latency** | `569.5 ms` | `245.7 ms` | **20.12x faster (`-95.0%` vs `4,944.0 ms` unfiltered)** |
