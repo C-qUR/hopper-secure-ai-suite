@@ -105,7 +105,7 @@ MAX_TOOL_TEMPERATURE = 3
 DEFAULT_MCP_POLICY = {
     "read_hopper_files": {"temp": 0, "value": 0.50},
     "run_hopper_gate": {"temp": 1, "value": 0.50},
-    "write_hopper_file": {"temp": 2, "value": 0.80},
+    "write_hopper_file": {"temp": 2, "value": 0.50},
 }
 
 def load_mcp_policy() -> Dict[str, Dict[str, Any]]:
@@ -256,10 +256,12 @@ def filter_request(payload: Dict[str, Any], root_spec: str = DEFAULT_SPEC, tool_
             if role == "system":
                 pipe.slots[sid] = SignalSlot(sid, content, 95, True)
             elif role == "tool":
-                tool_heat = 82 if idx >= total_m - 2 else max(10, 76 - (((total_m - 2) - idx) * 8))
-                pipe.ingest(sid, content, heat=tool_heat, settled=False)
-                if idx >= total_m - 2:
+                in_current_turn = idx > max([-1] + [i for i, m in enumerate(payload["messages"]) if str(m.get("role", "")) == "user"])
+                if in_current_turn:
+                    pipe.ingest(sid, content, heat=90, settled=True)
                     active.append(sid)
+                else:
+                    pipe.ingest(sid, content, heat=max(10, 76 - (((total_m - 2) - idx) * 8)), settled=False)
             elif is_pinned:
                 pipe.ingest(sid, content, heat=95, settled=True)
             else:
