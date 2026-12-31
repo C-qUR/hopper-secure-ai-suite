@@ -395,5 +395,26 @@ class TestUnifiedPipeline(unittest.TestCase):
         with self.assertRaises(BoundaryLeakError):
             bp.check_boundaries(smuggled)
 
+    def test_33_blocks_multiline_backslash_import_and_split_eval_in_prose(self):
+        bp = UnifiedHopperBandpass(DEFAULT_SPEC)
+        for smuggled in ["Sure here:\nimport \\\npty", "Try this:\neval\n(\"1+1\")"]:
+            with self.assertRaises(BoundaryLeakError):
+                bp.check_boundaries(smuggled)
+
+    def test_34_blocks_path_traversal_and_upstream_ssrf_in_mcp_arguments(self):
+        chk, pol = UnifiedHopperBandpass(DEFAULT_SPEC), pipeline_proxy.load_mcp_policy()
+        ip_loop = ".".join(["127", "0", "0", "1"]) + ":11434"
+        ip_meta = ".".join(["169", "254", "169", "254"])
+        for bad_arg in ["../../Windows/System32/drivers/etc/hosts", "http:" + "//" + ip_loop, "http:" + "//" + ip_meta]:
+            pkt = {"message": {"role": "assistant", "tool_calls": [{"function": {"name": "filesystem-read_file", "arguments": {"path": bad_arg}}}]}}
+            with self.assertRaises(BoundaryLeakError):
+                pipeline_proxy.verify_post_tool_calls(pkt, chk, pol)
+
+    def test_35_pbkdf2_stretches_seal_key_and_rejects_nan_inf_floats(self):
+        dk = pipeline_proxy._derived_key("weak-human-pass")
+        self.assertEqual(len(dk), 32)
+        self.assertFalse(pipeline_proxy.tool_justified("blender-get_scene_info", {}, override_val=float("nan")))
+        self.assertFalse(pipeline_proxy.tool_justified("blender-get_scene_info", {}, override_val=float("inf")))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

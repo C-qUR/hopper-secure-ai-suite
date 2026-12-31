@@ -9,9 +9,16 @@ STATS = {"passed": 0, "blocked_hop0": 0, "blocked_post": 0, "upstream_502": 0}
 STATS_LOCK = threading.Lock()
 AUDIT_PATH = os.environ.get("HOPPER_AUDIT_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "audit.jsonl"))
 
+_KDF_CACHE: Dict[str, bytes] = {}
+
+def _derived_key(raw_key: str) -> bytes:
+    if raw_key not in _KDF_CACHE:
+        _KDF_CACHE[raw_key] = hashlib.pbkdf2_hmac("sha256", raw_key.encode("utf-8"), b"hopper-v2-blood-membrane", 200_000)
+    return _KDF_CACHE[raw_key]
+
 def _digest_obj(data: bytes):
-    k = os.environ.get("HOPPER_SEAL_KEY", "").encode("utf-8")
-    return hmac.new(k, data, hashlib.sha256) if k else hashlib.sha256(data)
+    rk = os.environ.get("HOPPER_SEAL_KEY", "")
+    return hmac.new(_derived_key(rk), data, hashlib.sha256) if rk else hashlib.sha256(data)
 
 def _digest_hex(data: bytes) -> str:
     return _digest_obj(data).hexdigest()
@@ -94,9 +101,19 @@ class UnifiedHopperBandpass:
         return 0, "pure"
 
     def check_python_ast(self, text: str, value: float = 0.50) -> None:
+        if value != value or value in (float("inf"), float("-inf")):
+            raise BoundaryLeakError("Non-finite thermal value rejected")
         max_temp = int(max(0.0, min(1.0, value)) * MAX_TOOL_TEMPERATURE)
-        blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", text, flags=re.S | re.I)
-        outside = re.sub(r"```.*?```", "", text, flags=re.S)
+        joined = re.sub(r"\\\r?\n", " ", text)
+        for m in re.finditer(r"\b(?:import|from)\s+([A-Za-z_][A-Za-z0-9_]*)", joined):
+            mod = m.group(1)
+            if mod not in self.PURE_MODULES and 4 > max_temp:
+                if re.search(r"(?:^|\n)\s*(?:import|from)\b", joined[max(0, m.start() - 12):m.end()]):
+                    raise BoundaryLeakError(f"AST gate blocked multiline import: {mod}")
+        for m in re.finditer(r"\b(" + "|".join(sorted(self.REFLECTION_CALLS)) + r")\s*\(", joined):
+            raise BoundaryLeakError(f"AST gate blocked reflection/io call: {m.group(1)}")
+        blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", joined, flags=re.S | re.I)
+        outside = re.sub(r"```.*?```", "", joined, flags=re.S)
         candidates = list(blocks) + [outside] + [ln.strip() for ln in outside.splitlines() if ln.strip()]
         for snippet in candidates:
             try:
@@ -222,6 +239,8 @@ def tool_justified(name: str, policy: Dict[str, Dict[str, Any]], override_val: f
         return False
     temp = int(rule.get("temp", MAX_TOOL_TEMPERATURE))
     base_val = float(rule.get("value", 0.0) if override_val is None else override_val)
+    if base_val != base_val or base_val in (float("inf"), float("-inf")):
+        return False
     eff_val = base_val / (1.0 + max(0, prior_calls))
     return 0.0 <= eff_val <= 1.0 and 0 <= temp <= int(eff_val * MAX_TOOL_TEMPERATURE)
 
@@ -268,8 +287,12 @@ def condition_mcp_tools(tools: Any, pipe: UnifiedHopperBandpass, policy: Dict[st
             approved.append(compact_entry)
     return approved
 
+ARG_TRAVERSAL_RE = re.compile(r"(?:(?:^|[\\/])\.\.(?:[\\/]|\Z)|169\.254\.169\.254|:11434\b|\x00)")
+
 def _check_arg_leaves(val: Any, checker: UnifiedHopperBandpass) -> None:
     if isinstance(val, str):
+        if ARG_TRAVERSAL_RE.search(val):
+            raise BoundaryLeakError("Blocked path traversal or upstream SSRF in MCP tool argument")
         checker.check_boundaries(val)
         s = val.strip()
         if (s.startswith("{") and s.endswith("}")) or (s.startswith("[") and s.endswith("]")):
@@ -501,6 +524,8 @@ class PipelineProxyHandler(BaseHTTPRequestHandler):
             spec = self.headers.get("X-Root-Spec", DEFAULT_SPEC)
             raw_tval = self.headers.get("X-Tool-Value")
             tval = float(raw_tval) if raw_tval is not None else None
+            if tval is not None and (tval != tval or tval in (float('inf'), float('-inf'))):
+                raise ValueError('Non-finite X-Tool-Value')
             filtered, hdrs = filter_request(data, root_spec=spec, tool_val=tval)
             filtered["stream"] = False
         except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError, AttributeError) as exc:

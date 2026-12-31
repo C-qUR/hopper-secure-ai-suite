@@ -2,6 +2,8 @@
 
 [![verify](https://github.com/C-qUR/hopper-secure-ai-suite/actions/workflows/verify.yml/badge.svg)](https://github.com/C-qUR/hopper-secure-ai-suite/actions/workflows/verify.yml)
 
+> **OPEN RED-TEAM DARE:** Think you can smuggle a Trojan MCP tool, multiline AST split, or traversal payload past the 17.5us membrane? Read [CHALLENGE.md](https://github.com/C-qUR/hopper-secure-ai-suite/blob/main/CHALLENGE.md) and try to break it.
+
 **v2.0.0 Blood Membrane Architecture: a sub-20-microsecond (`~17.5 us`), zero-dependency Universal MCP Thermal Membrane and bilateral AST Reference Monitor.**
 
 ### Why MCP Was Rebuilt From Scratch
@@ -9,7 +11,7 @@ Standard MCP integrations attach tool servers with flat ambient authority -- dum
 
 ---
 
-## 1. Six-Element Security & Concurrency Proofs (`32/32` CI-Verified Unit Tests)
+## 1. Six-Element Security & Concurrency Proofs (`35/35` CI-Verified Unit Tests)
 
 | Medium | Harness | Verified Telemetry | Guarantee |
 | :--- | :--- | :--- | :--- |
