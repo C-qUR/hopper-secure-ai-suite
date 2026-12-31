@@ -15,5 +15,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\bin\verify_suite.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\bin\start_suite.ps1
 ```
 
+
+## Verified Benchmarks & Proofs
+See [`BENCHMARKS.md`](BENCHMARKS.md) for live hardware telemetry (`4.02x` prompt token reduction, `60.66x` end-to-end latency speedup under MCP schema injection, and `54.5%` GPU KV-cache prefill reduction).
+
 ## Copyright & License
 Copyright (c) 2026 C-qUR. All Rights Reserved.
