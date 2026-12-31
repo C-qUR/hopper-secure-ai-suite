@@ -126,5 +126,47 @@ class TestUnifiedPipeline(unittest.TestCase):
             finally:
                 srv.shutdown(); srv.server_close(); pipeline_proxy.AUDIT_PATH = old_ap
 
+
+    def test_14_oversized_payload_returns_http_413(self):
+        import json, os, tempfile, threading, urllib.error, urllib.request
+        from http.server import ThreadingHTTPServer
+        with tempfile.TemporaryDirectory() as td:
+            ap = os.path.join(td, "audit.jsonl")
+            old_ap = pipeline_proxy.AUDIT_PATH
+            pipeline_proxy.AUDIT_PATH = ap
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), pipeline_proxy.PipelineProxyHandler)
+            port = srv.server_address[1]
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                big = b"{\"model\":\"qwen2.5-coder:7b\",\"prompt\":\"" + (b"A" * (pipeline_proxy.MAX_PAYLOAD_BYTES + 64)) + b"\"}"
+                req = urllib.request.Request(f"http://127.0.0.1:{port}/api/generate", data=big, headers={"Content-Type": "application/json"})
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req, timeout=5)
+                self.assertEqual(ctx.exception.code, 413)
+            finally:
+                srv.shutdown(); srv.server_close(); pipeline_proxy.AUDIT_PATH = old_ap
+
+    def test_15_tamper_evident_audit_hash_chain(self):
+        import os, tempfile
+        with tempfile.TemporaryDirectory() as td:
+            ap = os.path.join(td, "audit.jsonl")
+            old_ap = pipeline_proxy.AUDIT_PATH
+            pipeline_proxy.AUDIT_PATH = ap
+            try:
+                pipeline_proxy.record_verdict("passed", "PASSED", "/api/generate", "ok 1", "anc1")
+                pipeline_proxy.record_verdict("blocked_hop0", "BLOCKED_HOP0", "/api/generate", "leak 2", "anc2")
+                ok, cnt, _ = pipeline_proxy.verify_audit_chain(ap)
+                self.assertTrue(ok)
+                self.assertEqual(cnt, 2)
+                with open(ap, "r", encoding="utf-8") as fh:
+                    lines = fh.readlines()
+                lines[0] = lines[0].replace("ok 1", "tampered 1")
+                with open(ap, "w", encoding="utf-8") as fh:
+                    fh.writelines(lines)
+                with self.assertRaises(ValueError):
+                    pipeline_proxy.verify_audit_chain(ap)
+            finally:
+                pipeline_proxy.AUDIT_PATH = old_ap
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

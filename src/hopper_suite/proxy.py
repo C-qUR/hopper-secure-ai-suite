@@ -131,10 +131,49 @@ def filter_request(payload: Dict[str, Any], root_spec: str = DEFAULT_SPEC) -> Tu
     headers = {"X-Bandpass-Anchor": sealed["anchor"], "X-Handoff-Seal": sealed["seal_sha256"][:16], "X-Pipeline-Us": str(sealed["elapsed_us"])}
     return out, headers
 
+MAX_PAYLOAD_BYTES = 1_048_576
+GENESIS_HASH = "0" * 64
+
+def _tail_hash(path: str) -> str:
+    if not os.path.exists(path):
+        return GENESIS_HASH
+    last = GENESIS_HASH
+    with open(path, "r", encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if line:
+                last = json.loads(line).get("entry_hash", GENESIS_HASH)
+    return last
+
+def verify_audit_chain(path: str = None) -> Tuple[bool, int, str]:
+    target = path or AUDIT_PATH
+    if not os.path.exists(target):
+        return True, 0, GENESIS_HASH
+    prev = GENESIS_HASH
+    count = 0
+    with open(target, "r", encoding="utf-8") as fh:
+        for idx, line in enumerate(fh, 1):
+            line = line.strip()
+            if not line:
+                continue
+            row = json.loads(line)
+            if row.get("prev_hash") != prev:
+                raise ValueError(f"Audit chain broken at line {idx}: prev_hash mismatch")
+            core = {k: row[k] for k in ("ts", "verdict", "path", "anchor", "detail", "prev_hash")}
+            expected = hashlib.sha256((prev + json.dumps(core, sort_keys=True, separators=(",", ":"))).encode("utf-8")).hexdigest()
+            if row.get("entry_hash") != expected:
+                raise ValueError(f"Audit tamper detected at line {idx}: entry_hash mismatch")
+            prev = expected
+            count += 1
+    return True, count, prev
+
 def record_verdict(stat_key: str, verdict: str, path: str, detail: str = "", anchor: str = "") -> None:
     with STATS_LOCK:
         STATS[stat_key] = STATS.get(stat_key, 0) + 1
-        entry = {"ts": round(time.time(), 3), "verdict": verdict, "path": path, "anchor": anchor, "detail": detail[:160]}
+        prev = _tail_hash(AUDIT_PATH)
+        core = {"ts": round(time.time(), 3), "verdict": verdict, "path": path, "anchor": anchor, "detail": detail[:160], "prev_hash": prev}
+        ehash = hashlib.sha256((prev + json.dumps(core, sort_keys=True, separators=(",", ":"))).encode("utf-8")).hexdigest()
+        entry = {**core, "entry_hash": ehash}
         with open(AUDIT_PATH, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, separators=(",", ":")) + "\n")
 
@@ -177,7 +216,23 @@ class PipelineProxyHandler(BaseHTTPRequestHandler):
             self.send_json(502, json.dumps({"error": str(exc), "upstream_offline": True}).encode("utf-8"))
 
     def do_POST(self) -> None:
-        length = int(self.headers.get("Content-Length", "0"))
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length < 0:
+                raise ValueError("Negative Content-Length")
+        except ValueError as exc:
+            record_verdict("blocked_hop0", "BLOCKED_HOP0", self.path, f"Invalid Content-Length: {exc}")
+            self.send_json(400, json.dumps({"error": "Invalid Content-Length header", "blocked_at_hop_0": True}).encode("utf-8"))
+            return
+        if length > MAX_PAYLOAD_BYTES:
+            record_verdict("blocked_hop0", "BLOCKED_HOP0", self.path, f"Payload {length}B exceeds {MAX_PAYLOAD_BYTES}B limit")
+            self.close_connection = True
+            self.send_json(413, json.dumps({"error": f"Payload exceeds {MAX_PAYLOAD_BYTES} byte limit", "blocked_at_hop_0": True}).encode("utf-8"), extra={"Connection": "close"})
+            try:
+                self.rfile.read(min(length, MAX_PAYLOAD_BYTES * 2))
+            except Exception:
+                pass
+            return
         raw = self.rfile.read(length).decode("utf-8") if length > 0 else "{}"
         try:
             data = json.loads(raw)
