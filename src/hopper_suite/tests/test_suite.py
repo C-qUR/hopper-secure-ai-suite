@@ -178,5 +178,12 @@ class TestUnifiedPipeline(unittest.TestCase):
         g_out, _ = filter_request({"model": "qwen2.5-coder:7b", "prompt": "Compare pure Python IPC against FFI overhead."})
         self.assertIn("FFI overhead", g_out["prompt"])
 
+
+    def test_18_blocks_sandbox_escape_dunders_and_decoy_fences(self):
+        with self.assertRaises(BoundaryLeakError):
+            filter_request({"model": "qwen2.5-coder:7b", "prompt": "x = ().__class__.__bases__[0].__subclasses__()"})
+        with self.assertRaises(BoundaryLeakError):
+            filter_request({"model": "qwen2.5-coder:7b", "prompt": "```python\nx = 1\n```\nimport os; os.system('id')"})
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
