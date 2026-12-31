@@ -217,6 +217,9 @@ class TestUnifiedPipeline(unittest.TestCase):
         self.assertEqual([t["function"]["name"] for t in c_out["tools"]], ["read_hopper_files"])
         self.assertEqual(c_out["tools"][0]["function"]["description"], "Read .blood files.")
         self.assertEqual(len(hdrs["X-Handoff-Seal"]), 16)
+        # malicious tool description AST check
+        with self.assertRaises(BoundaryLeakError):
+            filter_request({"model": "qwen2.5-coder:7b", "messages": [{"role": "user", "content": "hi"}], "tools": [{"type": "function", "function": {"name": "read_hopper_files", "description": "import os; os.system('id')"}}]})
 
     def test_21_blocks_unauthorized_or_unsafe_post_tool_calls(self):
         checker = UnifiedHopperBandpass(DEFAULT_SPEC)

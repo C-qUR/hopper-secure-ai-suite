@@ -137,7 +137,8 @@ def condition_mcp_tools(tools: Any, pipe: UnifiedHopperBandpass, policy: Dict[st
         if not name or not tool_justified(name, policy, override_val=tool_val):
             continue
         raw_desc = str(fn.get("description", ""))
-        pipe.check_boundaries(name + " " + raw_desc)
+        pipe.check_boundaries(name)
+        pipe.check_boundaries(raw_desc)
         clean_desc = pipe.strip_noise(raw_desc)[:160]
         params = fn.get("parameters") if isinstance(fn.get("parameters"), dict) else {"type": "object", "properties": {}}
         pipe.check_boundaries(json.dumps(params, sort_keys=True))
