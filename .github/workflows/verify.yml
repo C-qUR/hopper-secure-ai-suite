@@ -22,4 +22,4 @@ jobs:
           PYTHONPATH: src
         run: |
           python -m py_compile src/hopper_suite/proxy.py src/hopper_suite/bandpass.py src/hopper_suite/gate.py src/hopper_suite/mcp_bridge.py
-          python -m unittest discover -s src/hopper_suite/tests -v
+          python -m unittest -v src/hopper_suite/tests/test_suite.py
