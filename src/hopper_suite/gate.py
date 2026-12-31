@@ -1,5 +1,5 @@
 from __future__ import annotations
----"""
+"""
 Blood core -------- the phase-gated multi-engine cell (foundation scaffold).
 
 Reconstructed strictly from the architecture paragraph in this repo's README.md:
