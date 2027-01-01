@@ -13,7 +13,7 @@ JOURNAL_PATH = Path(os.environ.get("HOPPER_MCP_JOURNAL", str(ROOT / ".hopper_mcp
 
 TOOLS = [
     {"name": "run_hopper_gate", "description": "Run blood check, blood test, and blood lint in hopper_gate.", "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "read_hopper_files", "description": "Read INTERFACES.md and all .blood files in hopper_gate.", "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "read_hopper_files", "description": "Read a specific .blood/.md/.cff file in hopper_gate or all .blood and INTERFACES.md files when omitted.", "inputSchema": {"type": "object", "properties": {"filename": {"type": "string"}}}},
     {"name": "write_hopper_file", "description": "Write a .blood or INTERFACES.md file inside hopper_gate and run compiler gates.", "inputSchema": {"type": "object", "properties": {"filename": {"type": "string"}, "content": {"type": "string"}}, "required": ["filename", "content"]}},
 ]
 
@@ -73,8 +73,18 @@ def handle(msg: Dict[str, Any]) -> Any:
         if n == "run_hopper_gate":
             _, txt = gate()
         elif n == "read_hopper_files":
-            parts = [f"=== {f.name} ===\n" + f.read_text(encoding="utf-8") for f in sorted(ROOT.iterdir()) if f.is_file() and (f.suffix == ".blood" or f.name == "INTERFACES.md")]
-            txt = "\n\n".join(parts) if parts else "NO_FILES: No .blood or INTERFACES.md files in ROOT."
+            raw_fn = str(a.get("filename") or "").strip()
+            if raw_fn:
+                target = (ROOT / raw_fn).resolve()
+                if target.parent != ROOT or target.suffix not in {".blood", ".md", ".cff"}:
+                    txt = "DENIED: Only .blood, .md, or .cff files directly inside ROOT allowed."
+                elif not target.is_file():
+                    txt = f"NOT_FOUND: {target.name} does not exist in ROOT."
+                else:
+                    txt = f"=== {target.name} ===\n" + target.read_text(encoding="utf-8")
+            else:
+                parts = [f"=== {f.name} ===\n" + f.read_text(encoding="utf-8") for f in sorted(ROOT.iterdir()) if f.is_file() and (f.suffix == ".blood" or f.name == "INTERFACES.md")]
+                txt = "\n\n".join(parts) if parts else "NO_FILES: No .blood or INTERFACES.md files in ROOT."
         elif n == "write_hopper_file":
             fn = Path(a.get("filename", "")).name
             txt = execute_gated_write(fn, str(a.get("content", "")), value=val)
