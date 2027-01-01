@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use or adapt this software, architecture, or invariant, please cite it using this metadata."
 title: "Hopper Secure AI Suite: The C-qUR Principle and Blood Membrane Architecture"
 authors:
-  - family-names: "Hornbeck"
+  - family-names: "Hornback"
     given-names: "Caleb"
     alias: "C-qUR"
     orcid: "https://orcid.org/0009-0006-7374-5540"
